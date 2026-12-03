@@ -8,7 +8,7 @@ billed per character of text to the credit of your own Deepgram project.
 - One Aura-2 voice per language (French, English, German), only among the
   voices of that language;
 - cost guards: each text cut to a character bound, a daily limit in
-  characters kept in `/data` (10,000 by default; reserved as UTF-8 bytes, set
+  characters over any 24 hours, kept in `/data` (10,000 by default; reserved as UTF-8 bytes, set
   to Deepgram's `dg-char-count`), a reserve budget while `/data` fails, the
   same sentence replayed from memory, no retry that could be billed twice;
 - the official REST API (`POST /v1/speak`, `Token` key, JSON in, MP3 out)

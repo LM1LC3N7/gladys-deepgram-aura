@@ -50,7 +50,7 @@
   {
     "name": "daily limit not checked",
     "file": "src/app.js",
-    "from": "if (this.usage.used + chars > limit) {",
+    "from": "if (used + chars > limit) {",
     "to": "if (false) {"
   },
   {
@@ -228,18 +228,6 @@
     "to": "this.timers.clearTimeout(this.configTimer);"
   },
   {
-    "name": "day never rolls",
-    "file": "src/app.js",
-    "from": "if (day > this.usage.day) this.usage = { day, used: 0 };",
-    "to": ""
-  },
-  {
-    "name": "day rolls backwards",
-    "file": "src/app.js",
-    "from": "if (day > this.usage.day)",
-    "to": "if (day !== this.usage.day)"
-  },
-  {
     "name": "identical requests not shared",
     "file": "src/app.js",
     "from": "    if (inFlight) return inFlight;\n",
@@ -264,24 +252,6 @@
     "to": "'0123456789abcdef0123456789abcdef'"
   },
   {
-    "name": "another day counted",
-    "file": "src/app.js",
-    "from": "usage.day >= this.usage.day &&",
-    "to": ""
-  },
-  {
-    "name": "day far ahead kept",
-    "file": "src/app.js",
-    "from": "const day = usage.day === nextDay(this.usage.day) ? usage.day : this.usage.day;",
-    "to": "const day = usage.day;"
-  },
-  {
-    "name": "day format not checked",
-    "file": "src/app.js",
-    "from": "/^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$/.test(usage.day) &&",
-    "to": ""
-  },
-  {
     "name": "/data not saved not said",
     "file": "src/app.js",
     "from": "this.degraded() &&",
@@ -296,7 +266,7 @@
   {
     "name": "stop during the write ignored",
     "file": "src/app.js",
-    "from": "        this.refund(reserved, day); // never sent\n        throw new Error(t('stopped', lang));",
+    "from": "        this.refund(entry); // never sent\n        throw new Error(t('stopped', lang));",
     "to": "        void 0;"
   },
   {
@@ -308,8 +278,8 @@
   {
     "name": "limit not counted in memory before sending",
     "file": "src/app.js",
-    "from": "      this.usage.used += reserved;\n",
-    "to": ""
+    "from": "      const entry = this.count(reserved);\n",
+    "to": "      const entry = { chars: reserved, bucket: null };\n"
   },
   {
     "name": "directory not synced after the rename",
@@ -452,14 +422,8 @@
   {
     "name": "status does not use the reserve budget",
     "file": "src/app.js",
-    "from": "    const limit = this.limitFor(cfg);\n    if (this.usage.used >= limit) {",
-    "to": "    const limit = cfg.dailyLimit;\n    if (this.usage.used >= limit) {"
-  },
-  {
-    "name": "refund to the current day whatever the day counted",
-    "file": "src/app.js",
-    "from": "if (day === this.usage.day) this.usage.used",
-    "to": "if (true) this.usage.used"
+    "from": "    const limit = this.limitFor(cfg);\n    const used = this.used();\n    if (used >= limit) {",
+    "to": "    const limit = cfg.dailyLimit;\n    const used = this.used();\n    if (used >= limit) {"
   },
   {
     "name": "opaque redirect classified as invalid",
@@ -470,8 +434,8 @@
   {
     "name": "422 taken as unbilled",
     "file": "src/deepgram.js",
-    "from": "  return new SpeechError('invalid', { status, code, detail: code });",
-    "to": "  return new SpeechError('invalid', { status, code, detail: code, unbilled: true });"
+    "from": "  // 422 (\"the model failed to process the request\"), 404, others: may have been billed.\n  return new SpeechError('invalid', { status, code, detail: code });",
+    "to": "  // 422 (\"the model failed to process the request\"), 404, others: may have been billed.\n  return new SpeechError('invalid', { status, code, detail: code, unbilled: true });"
   },
   {
     "name": "429 taken as unbilled",
@@ -486,10 +450,10 @@
     "to": "    return new SpeechError('unavailable', { status, code, retryAfterMs: retryAfterOf(headers), unbilled: true });"
   },
   {
-    "name": "400 kept counted",
+    "name": "413 kept counted",
     "file": "src/deepgram.js",
-    "from": "    return new SpeechError('invalid', { status, code, detail: code, unbilled: true });\n  }\n  if (status === 429)",
-    "to": "    return new SpeechError('invalid', { status, code, detail: code });\n  }\n  if (status === 429)"
+    "from": "  if (status === 413) {\n    return new SpeechError('invalid', { status, code, detail: code, unbilled: true });",
+    "to": "  if (status === 413) {\n    return new SpeechError('invalid', { status, code, detail: code });"
   },
   {
     "name": "dg-char-count ignored",
@@ -500,14 +464,14 @@
   {
     "name": "more characters counted than reserved dropped",
     "file": "src/app.js",
-    "from": "      this.usage.used += counted - reserved;",
+    "from": "      this.count(counted - reserved);",
     "to": "      void 0;"
   },
   {
     "name": "fewer characters counted never given back",
     "file": "src/app.js",
-    "from": "    if (counted < reserved) this.refund(reserved - counted, day);",
-    "to": "    if (false) this.refund(reserved - counted, day);"
+    "from": "    if (counted < reserved) this.refund(entry, reserved - counted);",
+    "to": "    if (false) this.refund(entry, reserved - counted);"
   },
   {
     "name": "dg-char-count read without bounds",
@@ -526,5 +490,101 @@
     "file": "src/deepgram.js",
     "from": "  url.searchParams.set('encoding', 'mp3');\n",
     "to": ""
+  },
+  {
+    "name": "dg-char-count floor removed (a header under the text accepted)",
+    "file": "src/app.js",
+    "from": "if (counted < floor || counted > ceiling) {",
+    "to": "if (counted > ceiling) {"
+  },
+  {
+    "name": "dg-char-count ceiling removed (a header far above the text accepted)",
+    "file": "src/app.js",
+    "from": "if (counted < floor || counted > ceiling) {",
+    "to": "if (counted < floor) {"
+  },
+  {
+    "name": "402 given back",
+    "file": "src/deepgram.js",
+    "from": "      retryAfterMs: retryAfterOf(headers),\n    });",
+    "to": "      retryAfterMs: retryAfterOf(headers),\n      unbilled: true,\n    });"
+  },
+  {
+    "name": "403 given back",
+    "file": "src/deepgram.js",
+    "from": "if (status === 403) return new SpeechError('denied', { status, code });",
+    "to": "if (status === 403) return new SpeechError('denied', { status, code, unbilled: true });"
+  },
+  {
+    "name": "401 given back",
+    "file": "src/deepgram.js",
+    "from": "if (status === 401) return new SpeechError('refused', { status, code });",
+    "to": "if (status === 401) return new SpeechError('refused', { status, code, unbilled: true });"
+  },
+  {
+    "name": "400 and 415 given back",
+    "file": "src/deepgram.js",
+    "from": "  if (status === 400 || status === 415) {\n    return new SpeechError('invalid', { status, code, detail: code });",
+    "to": "  if (status === 400 || status === 415) {\n    return new SpeechError('invalid', { status, code, detail: code, unbilled: true });"
+  },
+  {
+    "name": "/data unreadable (EACCES, EIO) taken as empty",
+    "file": "src/store.js",
+    "from": "      if (err?.code === 'ENOENT') return {};",
+    "to": "      return {};"
+  },
+  {
+    "name": "/data over 1 MB read anyway",
+    "file": "src/store.js",
+    "from": "    if (text.length > MAX_BYTES) throw new StoreUnreadable('too large');",
+    "to": ""
+  },
+  {
+    "name": "unparsable /data that cannot be set aside taken as empty",
+    "file": "src/store.js",
+    "from": "      throw new StoreUnreadable(err?.code ?? 'unparsable');",
+    "to": ""
+  },
+  {
+    "name": "24-hour window never expires",
+    "file": "src/app.js",
+    "from": "    while (this.buckets.length && this.buckets[0].at <= since) this.buckets.shift();",
+    "to": ""
+  },
+  {
+    "name": "bucket expires 24 h after its first count",
+    "file": "src/app.js",
+    "from": "    last.at = now;\n",
+    "to": ""
+  },
+  {
+    "name": "counts older than 24 hours read from /data",
+    "file": "src/app.js",
+    "from": "        if (age >= WINDOW_MS) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "count ahead of the clock in /data dropped",
+    "file": "src/app.js",
+    "from": "        const age = Math.max(0, wall - at);",
+    "to": "        const age = wall - at;\n        if (age < 0) continue;"
+  },
+  {
+    "name": "too many buckets in /data: counts lost",
+    "file": "src/app.js",
+    "from": "        this.buckets = [{ at: last.at, chars }];",
+    "to": "        this.buckets = this.buckets.slice(-2);"
+  },
+  {
+    "name": "reserve budget wait on a write raised to 5 s",
+    "file": "src/constants.js",
+    "from": "export const SAVE_BUDGET_MS = 1_000;",
+    "to": "export const SAVE_BUDGET_MS = 5_000;"
+  },
+  {
+    "name": "first /data read waited 5 s",
+    "file": "src/constants.js",
+    "from": "export const STORE_LOAD_BUDGET_MS = 2_000;",
+    "to": "export const STORE_LOAD_BUDGET_MS = 5_000;"
   }
 ]

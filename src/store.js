@@ -1,6 +1,7 @@
 // -----------------------------------------------------------------------------
 // What /data keeps across restarts (/data/deepgram-aura.json, mode 0600): the
-// characters counted today (the daily limit, UTC day), the pause after a
+// characters counted over the last 24 hours ([wall time, characters] per
+// minute, the daily limit), the pause after a
 // throttling, a server error or no credit, and the refused key (two 8-bit
 // prints of a salted hash, never a key). No text spoken, no audio, no secret. Written through a
 // temporary file (fsync), a rename and an fsync of the directory, one save

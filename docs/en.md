@@ -29,17 +29,22 @@ To keep the bill under control:
 
 - **Maximum length of a text** (default 1,000 characters, about a minute of speech; Deepgram takes 2,000 at most):
   a longer text is cut before it is sent, at a space when there is one in the second half.
-- **Daily limit** (default 10,000 characters, about 0.30 USD a day at most): before each request leaves, the
+- **Daily limit** (default 10,000 characters, about 0.30 USD a day at most), over any 24 hours (a sliding window
+  counted per minute, never reset at midnight): before each request leaves, the
   integration reserves the size of the text in UTF-8 bytes (an accented letter counts 2, never fewer than
   Deepgram's count), in memory and in `/data` (the write waited for 1 s at most); when Deepgram answers with the
-  number of characters it counted (`dg-char-count` header), the count is set to that number. Once the limit is
-  reached, nothing more is sent until the next day (UTC) or a higher limit. A request that may have been billed
-  stays counted: no answer, connection cut, unusable clip, and every answer Deepgram does not document as
-  "not processed" (429, 422, 5xx, any other status). Only HTTP 400, 401, 402, 403, 413 and 415, which Deepgram
-  documents as refusals before any synthesis, and a connection that never opened, give the characters back. An
+  number of characters it counted (`dg-char-count` header), the count is set to that number, but never below the
+  characters of the text: a header out of proportion with the text (below its characters, or more than twice the
+  reservation and more than 2,000) is ignored, the reservation kept and a warning logged. Once the limit is
+  reached, nothing more is sent until characters counted 24 hours ago free up, or a higher limit; the count is
+  kept in `/data` across a restart. A request that may have been billed stays counted: no answer, connection cut,
+  unusable clip, and every answer Deepgram's text-to-speech documentation does not describe as "not processed":
+  400, 401, 402, 403, 415, 422, 429, 5xx, any other status (even a refusal by the nature of the error, since the
+  documentation does not say it is not billed; the 402 is only documented for speech to text). Only HTTP 413
+  ("the audio file won't be created") and a connection that never opened give the characters back. An
   announcement is not held up by `/data` more than 3 s (2 s at most for the first read, 1 s for a write). As long
   as `/data` could not be read (unreadable, read-only, mounted wrongly) or cannot be written, the count could be
-  lost at a restart, so the integration only has a **reserve budget** for the day: the smaller of your daily limit
+  lost at a restart, so the integration only has a **reserve budget** over any 24 hours: the smaller of your daily limit
   and 1,000 characters (about 0.03 USD), every request counted in memory. Past it, nothing is sent and the status
   says so; it lifts as soon as `/data` is read again or written again. A `/data` that is really empty (first start)
   keeps the normal limit. A cut of power or a crash at the wrong moment can lose the count of one request.
@@ -81,12 +86,14 @@ The status of the Configuration screen says why:
   hash of the refused key, never the key: a new key is tried at once; after a restart, another key has 1 chance in
   65,536 to look refused, and the Test button then clears it.
 - **Not enough credit** (HTTP 402): add credit in the Deepgram console. No request for 60 s, then 2, 4… minutes up
-  to 1 hour while it goes on; the Test button waits too. This is not a refusal of the key.
-- **No access to this voice** (HTTP 403): not a refusal of the key; the next announcement tries again.
+  to 1 hour while it goes on; the Test button waits too. This is not a refusal of the key. The characters of that
+  request stay counted.
+- **No access to this voice** (HTTP 403): not a refusal of the key; the next announcement tries again. The
+  characters of that request stay counted.
 - **Slow down / Deepgram failed** (HTTP 429 or 5xx): no request for 60 s, then 2, 4… minutes up to 1 hour if it
   goes on (longer when the answer has a `Retry-After`, 6 hours at most); the Test button waits too. The pause is
   kept in `/data` across a restart; a success ends it. The characters of that request stay counted.
-- **Deepgram refused the request** (HTTP 400, 413, 415: given back; 422, 404 or another status: kept counted):
+- **Deepgram refused the request** (HTTP 413: given back; 400, 415, 422, 404 or another status: kept counted):
   only the status code is shown (the body of the answer could quote your text).
 - **Could not be reached, or the connection was cut**: a cut after the request left stays counted.
 - **Did not answer in time**: Gladys waits 30 s; the integration gives up at 25 s.

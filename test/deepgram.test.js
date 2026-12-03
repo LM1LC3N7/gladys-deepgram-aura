@@ -108,14 +108,14 @@ test('looksLikeMp3: an ID3 tag or a frame sync', () => {
   assert.ok(!looksLikeMp3(Buffer.from([0xff, 0x1f, 0x00])));
 });
 
-test('the HTTP statuses, classified; only documented refusals are unbilled; the body never read', async (t) => {
+test('the HTTP statuses, classified; only a 413 is unbilled (strict rule); the body never read', async (t) => {
   const answers = [
-    [401, 'refused', true],
-    [402, 'no_credit', true],
-    [403, 'denied', true],
-    [400, 'invalid', true],
+    [401, 'refused', false],
+    [402, 'no_credit', false],
+    [403, 'denied', false],
+    [400, 'invalid', false],
     [413, 'invalid', true],
-    [415, 'invalid', true],
+    [415, 'invalid', false],
     [422, 'invalid', false],
     [429, 'throttled', false],
     [500, 'unavailable', false],

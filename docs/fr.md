@@ -33,18 +33,24 @@ Pour garder la facture en main :
 - **Longueur maximale d’un texte** (1 000 caractères par défaut, environ une minute de parole ; Deepgram en accepte
   2 000 au plus) : un texte plus long est coupé avant l’envoi, sur une espace s’il y en a une dans la seconde
   moitié.
-- **Limite quotidienne** (10 000 caractères par défaut, au plus environ 0,30 USD par jour) : avant chaque requête,
+- **Limite quotidienne** (10 000 caractères par défaut, au plus environ 0,30 USD par jour), sur toutes 24 heures
+  glissantes (comptées par minute, jamais remises à zéro à minuit) : avant chaque requête,
   l’intégration réserve la taille du texte en octets UTF-8 (une lettre accentuée compte 2, jamais moins que le
   compte de Deepgram), en mémoire et dans `/data` (écriture attendue 1 s au plus) ; quand Deepgram répond avec le
-  nombre de caractères qu’il a comptés (en-tête `dg-char-count`), le compte prend ce nombre. Une fois la limite
-  atteinte, plus rien n’est envoyé avant le lendemain (UTC) ou une limite plus haute. Une requête qui a pu être
-  facturée reste comptée : pas de réponse, connexion coupée, clip inutilisable, et toute réponse que Deepgram ne
-  décrit pas comme « non traitée » (429, 422, 5xx, tout autre code). Seuls les HTTP 400, 401, 402, 403, 413 et 415,
-  que Deepgram décrit comme des refus avant toute synthèse, et une connexion jamais ouverte rendent les caractères.
+  nombre de caractères qu’il a comptés (en-tête `dg-char-count`), le compte prend ce nombre, mais jamais moins que
+  les caractères du texte : un en-tête hors de proportion avec le texte (sous ses caractères, ou plus du double de
+  la réservation et plus de 2 000) est ignoré, la réservation gardée et un avertissement journalisé. Une fois la
+  limite atteinte, plus rien n’est envoyé avant que des caractères comptés il y a 24 heures se libèrent, ou une
+  limite plus haute ; le compte est gardé dans `/data` d’un redémarrage à l’autre. Une requête qui a pu être
+  facturée reste comptée : pas de réponse, connexion coupée, clip inutilisable, et toute réponse que la
+  documentation de la synthèse vocale de Deepgram ne décrit pas comme « non traitée » : 400, 401, 402, 403, 415,
+  422, 429, 5xx, tout autre code (même un refus d’après la nature de l’erreur, car la documentation ne dit pas
+  qu’il n’est pas facturé ; le 402 n’y est décrit que pour la reconnaissance vocale). Seuls le HTTP 413 (« le
+  fichier audio ne sera pas créé ») et une connexion jamais ouverte rendent les caractères.
   Une annonce n’est pas retenue par `/data` plus de 3 s (2 s au plus pour la première lecture, 1 s pour une
   écriture). Tant que `/data` n’a pas pu être lu (illisible, en lecture seule, mal monté) ou ne peut pas être
-  écrit, le compte pourrait être perdu à un redémarrage : l’intégration n’a alors qu’un **budget de secours** pour
-  la journée, le plus petit de votre limite quotidienne et de 1 000 caractères (environ 0,03 USD), chaque requête
+  écrit, le compte pourrait être perdu à un redémarrage : l’intégration n’a alors qu’un **budget de secours** sur
+  24 heures glissantes, le plus petit de votre limite quotidienne et de 1 000 caractères (environ 0,03 USD), chaque requête
   comptée en mémoire. Au-delà, rien n’est envoyé et le statut le dit ; il est levé dès que `/data` est relu ou
   réécrit. Un `/data` vraiment vide (premier démarrage) garde la limite normale. Une coupure de courant ou un
   plantage au mauvais moment peut perdre le compte d’une requête.
@@ -89,13 +95,14 @@ Le statut de l’écran Configuration dit pourquoi :
   paraître refusée, et le bouton Tester l’efface alors.
 - **Plus assez de crédit** (HTTP 402) : ajoutez du crédit dans la console Deepgram. Aucune requête pendant 60 s,
   puis 2, 4… minutes jusqu’à 1 heure tant que cela dure ; le bouton Tester attend aussi. Ce n’est pas un refus de
-  la clé.
-- **Pas d’accès à cette voix** (HTTP 403) : pas un refus de la clé ; l’annonce suivante réessaie.
+  la clé. Les caractères de cette requête restent comptés.
+- **Pas d’accès à cette voix** (HTTP 403) : pas un refus de la clé ; l’annonce suivante réessaie. Les caractères
+  de cette requête restent comptés.
 - **Ralentir / Deepgram a échoué** (HTTP 429 ou 5xx) : aucune requête pendant 60 s, puis 2, 4… minutes jusqu’à
   1 heure si cela dure (plus quand la réponse porte un `Retry-After`, 6 heures au plus) ; le bouton Tester attend
   aussi. La pause est gardée dans `/data` d’un redémarrage à l’autre ; un succès y met fin. Les caractères de cette
   requête restent comptés.
-- **Deepgram a refusé la requête** (HTTP 400, 413, 415 : rendus ; 422, 404 ou autre code : restent comptés) : seul
+- **Deepgram a refusé la requête** (HTTP 413 : rendus ; 400, 415, 422, 404 ou autre code : restent comptés) : seul
   le code est affiché (le corps de la réponse pourrait citer votre texte).
 - **Injoignable, ou connexion coupée** : une coupure après le départ de la requête reste comptée.
 - **N’a pas répondu à temps** : Gladys attend 30 s ; l’intégration abandonne à 25 s.

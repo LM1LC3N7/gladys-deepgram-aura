@@ -71,10 +71,11 @@ function retryAfterOf(headers) {
 
 /**
  * The SpeechError of an HTTP status other than 200 (the body is never read).
- * Statuses the Deepgram "Errors" page describes as a request refused before
- * any synthesis (400, 401, 402, 403, 413, 415) are `unbilled`; every other one
- * (422 "the model failed", 429, 5xx, undocumented) may have been billed: it
- * stays counted and is never sent again.
+ * Only a 413 is `unbilled`: the one status the Deepgram text-to-speech
+ * documentation describes as not processed ("the audio file won't be
+ * created"). Every other one (400, 401, 402, 403, 415, 422, 429, 5xx,
+ * undocumented) may have been billed for all it says: it stays counted and is
+ * never sent again.
  */
 export function classifyStatus(status, headers, type) {
   // `redirect: 'manual'` gives an opaque redirect (type "opaqueredirect",
@@ -84,22 +85,26 @@ export function classifyStatus(status, headers, type) {
   }
   const code = `HTTP ${status}`;
   // 401: "Invalid credentials" or "insufficient permissions": this key cannot speak.
-  if (status === 401) return new SpeechError('refused', { status, code, unbilled: true });
-  // 402: "Insufficient credits". Not a refusal of the key.
+  if (status === 401) return new SpeechError('refused', { status, code });
+  // 402: "Insufficient credits", documented for speech to text only. Not a
+  // refusal of the key; pauses; stays counted.
   if (status === 402) {
     return new SpeechError('no_credit', {
       status,
       code,
       retryAfterMs: retryAfterOf(headers),
-      unbilled: true,
     });
   }
   // 403: "Project does not have access to the requested model": never a refusal of the key.
-  if (status === 403) return new SpeechError('denied', { status, code, unbilled: true });
-  // 400 (unknown model, empty text, bad parameters), 413 (text too long:
-  // "the audio file won't be created"), 415 (content type).
-  if (status === 400 || status === 413 || status === 415) {
+  if (status === 403) return new SpeechError('denied', { status, code });
+  // 413 (text too long): "the audio file won't be created", given back.
+  if (status === 413) {
     return new SpeechError('invalid', { status, code, detail: code, unbilled: true });
+  }
+  // 400 (unknown model, empty text, bad parameters), 415 (content type):
+  // refusals by their nature, but not documented as "not processed": counted.
+  if (status === 400 || status === 415) {
+    return new SpeechError('invalid', { status, code, detail: code });
   }
   if (status === 429) {
     return new SpeechError('throttled', { status, code, retryAfterMs: retryAfterOf(headers) });

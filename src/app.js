@@ -6,13 +6,15 @@
 //
 // What protects the Deepgram bill (per character of text) and the account:
 //   - each text cut to a maximum number of characters (1,000 by default);
-//   - the daily limit in characters (10,000 by default, UTC day), reserved
-//     before a request leaves as the UTF-8 bytes of the text (never fewer
-//     than any count of its characters), then set to the `dg-char-count`
-//     Deepgram answers; kept in /data (a request that may have been billed
-//     stays counted);
+//   - the daily limit in characters (10,000 by default) over any 24 hours (a
+//     sliding window, per minute), reserved before a request leaves as the
+//     UTF-8 bytes of the text (never fewer than any count of its characters),
+//     then set to the `dg-char-count` Deepgram answers when it is in
+//     proportion with the text (never below its characters); kept in /data
+//     (a request that may have been billed stays counted: only a 413 or a
+//     connection never opened is given back);
 //   - while /data is unread or cannot be written, a reserve budget only
-//     (1,000 characters a day);
+//     (1,000 characters in 24 hours);
 //   - the same text in the same voice served from memory (7 days, 50 clips),
 //     and asked several times at once, one request shared;
 //   - at most 2 requests in flight, 8 waiting, the others refused; never a
@@ -23,8 +25,8 @@
 //   - a key refused by Deepgram (401): nothing more sent with it until it
 //     changes or the Test button succeeds (two 8-bit prints of a salted hash
 //     in /data, the full hash in memory only: a new key is always tried).
-// Time: every pause on the monotonic clock; the wall clock only for /data
-// (pause end across a restart) and the calendar day of the limit (UTC).
+// Time: every pause and the 24-hour window on the monotonic clock; the wall
+// clock only for /data (pause end and counts across a restart).
 // -----------------------------------------------------------------------------
 
 import { createHash, createHmac, randomBytes } from 'node:crypto';
@@ -32,6 +34,7 @@ import { performance } from 'node:perf_hooks';
 import { languageOf, readConfig, voiceOf } from './config.js';
 import {
   ACTIONS,
+  BUCKET_MS,
   CACHE_MAX_CHARS,
   CACHE_MAX_ENTRIES,
   CACHE_TTL_MS,
@@ -50,16 +53,13 @@ import {
   FALLBACK_DAILY_CHARS,
   STORE_LOAD_BUDGET_MS,
   STORE_RETRY_MS,
+  WINDOW_MS,
 } from './constants.js';
 import { both, t } from './i18n.js';
 import { SpeechError } from './deepgram.js';
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const credsOf = (cfg) => cfg.key;
-const dayOf = (wall) => new Date(wall).toISOString().slice(0, 10);
-/** The day after 'YYYY-MM-DD' (UTC). */
-export const nextDay = (day) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 /**
  * Two 8-bit prints of the refused key under two labels: after a restart,
  * another key is taken for the refused one only if both coincide (1/65,536).
@@ -143,7 +143,7 @@ export class DeepgramAuraApp {
     this.loading = null;
     this.storeTimer = null;
     this.firstLoad = null;
-    this.usage = { day: dayOf(wallNow()), used: 0 };
+    this.buckets = []; // { start, at, chars }, monotonic: the counts of the last 24 hours
     this.pauseUntil = 0; // monotonic
     this.pauseStep = 0;
     this.pauseCredit = false; // the pause comes from a 402 (no credit)
@@ -294,20 +294,27 @@ export class DeepgramAuraApp {
     const now = this.now();
     const wall = this.wallNow();
     const usage = data?.usage;
-    if (
-      usage &&
-      typeof usage.day === 'string' &&
-      /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(usage.day) &&
-      usage.day >= this.usage.day &&
-      isInt(usage.used, 0, 1e12)
-    ) {
-      // A later day than the clock says: the clock is behind (no RTC, a VM
-      // restored), or was ahead when /data was written. The count is never
-      // dropped: the next day is kept as is (the clock is about to reach
-      // it); a day further ahead cannot be trusted, so its count is carried
-      // over onto the current day (no block lasting days).
-      const day = usage.day === nextDay(this.usage.day) ? usage.day : this.usage.day;
-      this.usage = { day, used: this.usage.used + usage.used };
+    if (Array.isArray(usage)) {
+      // Counts of the last 24 hours, by wall time ([time, characters]). A time
+      // ahead of the clock (the clock is behind, or was ahead when written)
+      // is counted from now: a count is never dropped before 24 hours of this
+      // process have passed. Merged with what was counted since the start.
+      for (const entry of usage) {
+        if (!Array.isArray(entry) || entry.length !== 2) continue;
+        const [at, chars] = entry;
+        if (!Number.isFinite(at) || !isInt(chars, 1, 1e12)) continue;
+        const age = Math.max(0, wall - at);
+        if (age >= WINDOW_MS) continue;
+        this.buckets.push({ at: now - age, chars });
+      }
+      this.buckets.sort((a, b) => a.at - b.at);
+      // More buckets than two days of minutes (a foreign file): all kept as
+      // one, expiring with the latest (a count is never lost).
+      if (this.buckets.length > 2 * 1440) {
+        const last = this.buckets[this.buckets.length - 1];
+        const chars = this.buckets.reduce((sum, b) => sum + b.chars, 0);
+        this.buckets = [{ at: last.at, chars }];
+      }
     }
     const pause = data?.pause;
     if (pause && Number.isFinite(pause.until)) {
@@ -343,7 +350,9 @@ export class DeepgramAuraApp {
   snapshot() {
     const left = this.pauseUntil - this.now();
     return {
-      usage: { ...this.usage },
+      usage: this.windowed()
+        .filter((b) => b.chars > 0)
+        .map((b) => [Math.round(this.wallNow() - (this.now() - b.at)), b.chars]),
       pause:
         left > 0 || this.pauseStep
           ? {
@@ -398,10 +407,34 @@ export class DeepgramAuraApp {
     return Math.max(0, this.pauseUntil - this.now());
   }
 
-  /** Only forward: a clock gone back never resets the count of a later day. */
-  rollDay() {
-    const day = dayOf(this.wallNow());
-    if (day > this.usage.day) this.usage = { day, used: 0 };
+  /** The buckets of the last 24 hours (older ones dropped), on the monotonic clock. */
+  windowed() {
+    const since = this.now() - WINDOW_MS;
+    while (this.buckets.length && this.buckets[0].at <= since) this.buckets.shift();
+    return this.buckets;
+  }
+
+  /** The characters counted over the last 24 hours. */
+  used() {
+    return this.windowed().reduce((sum, b) => sum + b.chars, 0);
+  }
+
+  /**
+   * Counts characters now (merged into the bucket of this minute, which
+   * expires 24 hours after its LAST count: never before any of its characters
+   * is 24 hours old). Returns `{ chars, bucket }`, what `refund` takes.
+   */
+  count(chars) {
+    const now = this.now();
+    const buckets = this.windowed();
+    let last = buckets[buckets.length - 1];
+    if (!last || last.start === undefined || now - last.start >= BUCKET_MS) {
+      last = { start: now, at: now, chars: 0 };
+      buckets.push(last);
+    }
+    last.at = now;
+    last.chars += chars;
+    return { chars, bucket: last };
   }
 
   /** Throws the reason nothing can be sent now (the order is the status order). */
@@ -413,16 +446,16 @@ export class DeepgramAuraApp {
         t(this.pauseCredit ? 'no_credit' : 'paused', lang, { time: this.pauseEnd(left) }),
       );
     }
-    this.rollDay();
     const limit = this.limitFor(cfg);
-    if (this.usage.used + chars > limit) {
+    const used = this.used();
+    if (used + chars > limit) {
       if (limit < cfg.dailyLimit) {
         // The reserve budget only: try to write again (a volume that came
         // back lifts it), then say so.
         this.save();
-        throw new Error(t('limit_fallback', lang, { limit, used: this.usage.used }));
+        throw new Error(t('limit_fallback', lang, { limit, used }));
       }
-      throw new Error(t('limit_reached', lang, { limit: cfg.dailyLimit, used: this.usage.used }));
+      throw new Error(t('limit_reached', lang, { limit: cfg.dailyLimit, used }));
     }
   }
 
@@ -431,14 +464,16 @@ export class DeepgramAuraApp {
     return !this.storeReady || this.persisted === false;
   }
 
-  /** The characters allowed today: the daily limit, or only the reserve budget while degraded. */
+  /** The characters allowed in 24 hours: the daily limit, or only the reserve budget while degraded. */
   limitFor(cfg) {
     return this.degraded() ? Math.min(cfg.dailyLimit, FALLBACK_DAILY_CHARS) : cfg.dailyLimit;
   }
 
-  /** Gives characters back, but only to the day they were counted on. */
-  refund(chars, day) {
-    if (day === this.usage.day) this.usage.used = Math.max(0, this.usage.used - chars);
+  /** Gives back `chars` of a count, to its own bucket only (gone once it left the window). */
+  refund(entry, chars = entry.chars) {
+    if (this.buckets.includes(entry.bucket)) {
+      entry.bucket.chars = Math.max(0, entry.bucket.chars - chars);
+    }
   }
 
   pauseEnd(left) {
@@ -595,12 +630,11 @@ export class DeepgramAuraApp {
       // read-only or unread /data never blocks an announcement (an alarm
       // matters more than a fraction of a cent). The status then says the
       // count is not saved; a crash at that moment may lose this request.
-      this.usage.used += reserved;
-      const day = this.usage.day;
+      const entry = this.count(reserved);
       const saved = await within(this.save(), SAVE_BUDGET_MS, this.timers, false);
       if (!saved) this.setPersisted(false);
       if (this.stopped) {
-        this.refund(reserved, day); // never sent
+        this.refund(entry); // never sent
         throw new Error(t('stopped', lang));
       }
       const started = this.now();
@@ -608,10 +642,10 @@ export class DeepgramAuraApp {
       try {
         result = await this.send(cfg, { text, voice }, left);
       } catch (err) {
-        this.failed(err, cfg, reserved, day);
+        this.failed(err, cfg, entry);
         throw new Error(this.message(err, lang), { cause: err });
       }
-      const chars = this.settle(reserved, result.chars, day);
+      const chars = this.settle(entry, result.chars, text);
       this.succeededWith(cfg);
       const kb = Math.round(result.audio.length / 1024);
       this.logger.info(
@@ -630,17 +664,29 @@ export class DeepgramAuraApp {
 
   /**
    * The count of a request Deepgram answered: its own `dg-char-count` when it
-   * sent one (fewer characters given back, more added), else the reservation.
-   * Returns the characters counted.
+   * sent one in proportion with the text (fewer characters given back, more
+   * added), else the reservation. Never below the characters of the text: a
+   * header under them (0, a proxy, a bug) or far above (more than twice the
+   * reservation and more than the longest text Deepgram takes) is ignored,
+   * the reservation kept, a warning logged (without the text). Returns the
+   * characters counted.
    */
-  settle(reserved, counted, day) {
+  settle(entry, counted, text) {
+    const reserved = entry.chars;
     if (!Number.isInteger(counted) || counted < 0) return reserved;
-    if (counted < reserved) this.refund(reserved - counted, day);
+    const floor = charsOf(text);
+    const ceiling = Math.max(2 * reserved, MAX_TEXT_CHARS);
+    if (counted < floor || counted > ceiling) {
+      this.logger.warn(
+        `dg-char-count ${counted} out of proportion with a text of ${floor} characters (${reserved} reserved): the reservation is kept`,
+      );
+      return reserved;
+    }
+    if (counted < reserved) this.refund(entry, reserved - counted);
     else if (counted > reserved) {
-      // More than reserved (Deepgram counts otherwise than thought): added to
-      // the current day, never lost.
-      this.rollDay();
-      this.usage.used += counted - reserved;
+      // More than reserved (Deepgram counts otherwise than thought): added
+      // now, never lost.
+      this.count(counted - reserved);
     }
     return counted;
   }
@@ -684,15 +730,16 @@ export class DeepgramAuraApp {
     this.publishStatus();
   }
 
-  failed(err, cfg, reserved, day) {
+  failed(err, cfg, entry) {
     const kind = err instanceof SpeechError ? err.kind : 'network';
-    // Given back only when it certainly was not billed: never sent, or an
-    // answer Deepgram documents as "not processed" (400, 401, 402, 403, 413,
-    // 415). A timeout, a cut connection, a 429, a 422, a 5xx, an undocumented
+    // Given back only when it certainly was not billed: never sent, or the
+    // one answer the Deepgram text-to-speech documentation describes as not
+    // processed (413: "the audio file won't be created"). A timeout, a cut
+    // connection, a 400, 401, 402, 403, 415, 422, 429, a 5xx, any other
     // status or a 200 whose clip is unusable may have been billed: it stays
     // counted and is never sent again.
     const unbilled = err instanceof SpeechError && (err.unbilled === true || err.sent === false);
-    if (unbilled) this.refund(reserved, day);
+    if (unbilled) this.refund(entry);
     if (kind === 'refused') {
       const salt = randomBytes(16).toString('hex');
       this.refused = { salt, fp: prints(salt, cfg) };
@@ -740,13 +787,13 @@ export class DeepgramAuraApp {
         vars: { time: this.pauseEnd(left) },
       };
     }
-    this.rollDay();
     const limit = this.limitFor(cfg);
-    if (this.usage.used >= limit) {
+    const used = this.used();
+    if (used >= limit) {
       return {
         ok: false,
         key: limit < cfg.dailyLimit ? 'limit_fallback' : 'limit_reached',
-        vars: { limit, used: this.usage.used },
+        vars: { limit, used },
       };
     }
     // /data not read, read-only or slow: the count is not saved (the limit,
@@ -755,7 +802,7 @@ export class DeepgramAuraApp {
       return { ok: true, key: 'not_persisted', vars: { limit } };
     }
     if (this.outcome === 'working') {
-      return { ok: true, key: 'working', vars: { used: this.usage.used } };
+      return { ok: true, key: 'working', vars: { used } };
     }
     if (this.outcome !== 'ready' && this.outcome !== 'refused' && !PAUSING.has(this.outcome)) {
       return { ok: false, key: this.outcome, vars: this.outcomeVars };

@@ -7,8 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { charsOf, cleanText, nextDay, prints, reserveOf } from '../src/app.js';
-import { SpeechError } from '../src/deepgram.js';
+import { charsOf, cleanText, prints, reserveOf } from '../src/app.js';
+import { SpeechError, classifyStatus } from '../src/deepgram.js';
 import { FileStore, createMemoryStore } from '../src/store.js';
 import { chmod, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,13 +35,17 @@ import {
 } from './helpers/app.js';
 
 const AUDIO = `audio/mpeg;base64,${MP3.toString('base64')}`;
-const refused = () => {
-  throw new SpeechError('refused', { status: 401, code: 'HTTP 401', unbilled: true });
+// Errors built as the real client builds them from a status (classifyStatus).
+const status = (code) => () => {
+  throw classifyStatus(code);
 };
+const refused = status(401);
 const throttled = (retryAfterMs) => () => {
   throw new SpeechError('throttled', { status: 429, code: 'HTTP 429', retryAfterMs });
 };
 const LIMITED = { ...CONFIG, daily_char_limit: 1000 };
+/** The characters of a /data `usage` ([wall time, characters] per minute). */
+const total = (usage) => (usage ?? []).reduce((sum, [, chars]) => sum + chars, 0);
 
 test('a text becomes an MP3 clip in the Aura-2 voice of its language', async () => {
   const { gladys, dg } = await makeApp();
@@ -74,7 +78,7 @@ test('a text becomes an MP3 clip in the Aura-2 voice of its language', async () 
   assert.deepEqual(dg.clients[0].options, { key: KEY, userAgent: 'gladys-deepgram-aura/test' });
   assert.deepEqual(lastStatus(gladys), [
     true,
-    'Deepgram answered; 28 characters counted today (UTC).',
+    'Deepgram answered; 28 characters counted over the last 24 hours.',
   ]);
 });
 
@@ -152,7 +156,7 @@ test('the same text in the same voice is served from memory, not billed twice', 
   const again = await gladys.fake.ttsSynthesize('Door open', 'en');
   assert.deepEqual(again.data, { audio: AUDIO });
   assert.equal(dg.calls.length, 1);
-  assert.equal(app.usage.used, 9);
+  assert.equal(app.used(), 9);
   await gladys.fake.ttsSynthesize('Door open', 'fr'); // another voice
   assert.equal(dg.calls.length, 2);
   // 51 other texts: the first one is evicted (50 clips at most).
@@ -182,16 +186,16 @@ test('the count follows dg-char-count: fewer given back, more added; absent, the
   // "Hé là" is 7 UTF-8 bytes reserved, 5 characters counted by Deepgram.
   chars = 5;
   await gladys.fake.ttsSynthesize('Hé là', 'fr');
-  assert.equal(app.usage.used, 5);
+  assert.equal(app.used(), 5);
   // Deepgram counted more than reserved: added, never lost.
   chars = 40;
   await gladys.fake.ttsSynthesize('abc', 'en');
-  assert.equal(app.usage.used, 45);
+  assert.equal(app.used(), 45);
   // No header: the reservation (UTF-8 bytes) stays.
   chars = undefined;
   await gladys.fake.ttsSynthesize('Ça', 'fr');
-  assert.equal(app.usage.used, 48);
-  assert.equal(app.snapshot().usage.used, 48);
+  assert.equal(app.used(), 48);
+  assert.equal(total(app.snapshot().usage), 48);
 });
 
 test('invalid configuration: nothing sent, the reason in the status, the value never shown', async () => {
@@ -375,13 +379,12 @@ test('each refusal draws a new salt', async () => {
 });
 
 test('a 403 is not a refusal of the key and does not pause', async () => {
-  const dg = fakeSpeech(() => {
-    throw new SpeechError('denied', { status: 403, code: 'HTTP 403', unbilled: true });
-  });
-  const { gladys } = await makeApp({ dg });
+  const dg = fakeSpeech(status(403));
+  const { gladys, app } = await makeApp({ dg });
   const ack = await gladys.fake.ttsSynthesize('Hello', 'en');
   assert.match(ack.error, /no access to this voice \(HTTP 403\)/);
   assert.match(lastStatus(gladys)[1], /not taken as refused/);
+  assert.equal(app.used(), 5, 'not documented as not processed: stays counted');
   const again = await gladys.fake.ttsSynthesize('Hello 2', 'en');
   assert.match(again.error, /HTTP 403/);
   dg.answer = () => ({ audio: MP3 });
@@ -390,17 +393,17 @@ test('a 403 is not a refusal of the key and does not pause', async () => {
   assert.equal(lastStatus(gladys)[0], true);
 });
 
-test('no credit (402): a pause on every path, said as such, kept across a restart', async () => {
+test('no credit (402): a pause on every path, said as such, kept across a restart, counted', async () => {
   const store = createMemoryStore();
-  const dg = fakeSpeech(() => {
-    throw new SpeechError('no_credit', { status: 402, code: 'HTTP 402', unbilled: true });
-  });
+  const dg = fakeSpeech(status(402));
   const clock = testClock({ start: START });
   const first = await makeApp({ store, dg, clock });
   const ack = await first.gladys.fake.ttsSynthesize('Hello', 'en');
   assert.match(ack.error, /not enough credit \(HTTP 402\).*before 10:01 \(UTC\)/);
   assert.match(lastStatus(first.gladys)[1], /not enough credit/);
-  assert.equal(first.app.usage.used, 0, 'answered: not billed');
+  // Documented for speech to text only: may have been billed, stays counted.
+  assert.equal(first.app.used(), 5);
+  assert.equal(total(store.data.usage), 5);
   const tested = await first.gladys.fake.action('test_voice', {});
   assert.equal(tested.success, false);
   assert.equal(dg.calls.length, 1);
@@ -479,76 +482,117 @@ test('a server error pauses too; the pause survives a restart; a far future date
   assert.equal((await third.gladys.fake.ttsSynthesize('Hello', 'en')).success, true);
 });
 
-test('the daily limit: counted before sending, refunded on a documented refusal, kept on a 422 or a timeout', async () => {
+test('the daily limit: counted before sending, refunded on a 413 only, kept on a 400, a 422 or a timeout', async () => {
   const store = createMemoryStore();
   const dg = fakeSpeech();
   const { gladys, clock, app } = await makeApp({ store, dg, config: LIMITED });
   let seenBefore;
   dg.answer = () => {
-    seenBefore = store.data.usage?.used;
+    seenBefore = total(store.data.usage);
     return { audio: MP3 };
   };
   await gladys.fake.ttsSynthesize('x'.repeat(400), 'en');
   assert.equal(seenBefore, 400, 'saved before the request left');
   dg.answer = () => ({ audio: MP3 });
   await gladys.fake.ttsSynthesize('y'.repeat(300), 'en');
-  assert.equal(app.usage.used, 700);
-  // A 400 is documented as not processed: refunded.
-  dg.answer = () => {
-    throw new SpeechError('invalid', {
-      status: 400,
-      code: 'HTTP 400',
-      detail: 'HTTP 400',
-      unbilled: true,
-    });
-  };
+  assert.equal(app.used(), 700);
+  // A 400 is a refusal by its nature, but not documented as "not processed": kept.
+  dg.answer = status(400);
   const invalid = await gladys.fake.ttsSynthesize('z'.repeat(50), 'en');
   assert.match(invalid.error, /Deepgram refused the request \(HTTP 400\)/);
-  assert.equal(app.usage.used, 700);
+  assert.equal(app.used(), 750);
+  // A 413 is documented as "the audio file won't be created": given back.
+  dg.answer = status(413);
+  assert.match((await gladys.fake.ttsSynthesize('t'.repeat(50), 'en')).error, /HTTP 413/);
+  assert.equal(app.used(), 750);
   // A 422 ("the model failed") may have been billed: kept, never sent again.
-  dg.answer = () => {
-    throw new SpeechError('invalid', { status: 422, code: 'HTTP 422', detail: 'HTTP 422' });
-  };
+  dg.answer = status(422);
   await gladys.fake.ttsSynthesize('u'.repeat(50), 'en');
-  assert.equal(app.usage.used, 750);
-  assert.equal(dg.calls.length, 4);
+  assert.equal(app.used(), 800);
+  assert.equal(dg.calls.length, 5);
   // A timeout may have been billed: kept.
   dg.answer = hangUntilAbort;
   const pending = gladys.fake.ttsSynthesize('w'.repeat(150), 'en');
   await settle();
-  assert.equal(dg.calls.length, 5);
+  assert.equal(dg.calls.length, 6);
   await clock.advance(26 * SECOND);
   assert.match((await pending).error, /did not answer in time/);
-  assert.equal(app.usage.used, 900);
+  assert.equal(app.used(), 950);
   // Over the limit: refused before sending.
   dg.answer = () => ({ audio: MP3 });
   const calls = dg.calls.length;
-  const over = await gladys.fake.ttsSynthesize('v'.repeat(101), 'fr');
-  assert.match(over.error, /limite quotidienne de 1000 caractères est atteinte \(900 comptés/);
+  const over = await gladys.fake.ttsSynthesize('v'.repeat(51), 'fr');
+  assert.match(over.error, /limite quotidienne de 1000 caractères est atteinte \(950 comptés/);
   assert.equal(dg.calls.length, calls);
-  assert.equal((await gladys.fake.ttsSynthesize('v'.repeat(100), 'en')).success, true);
+  assert.equal((await gladys.fake.ttsSynthesize('v'.repeat(50), 'en')).success, true);
   assert.match(lastStatus(gladys)[1], /daily limit/);
-  assert.equal(store.data.usage.day, '2026-11-11');
-  // A new day (UTC) starts from zero.
+  assert.equal(total(store.data.usage), 1000);
+  // A sliding window: still full 14 hours later, free 24 hours after the counts.
   await clock.advance(14 * HOUR);
+  assert.match((await gladys.fake.ttsSynthesize('s'.repeat(10), 'en')).error, /daily limit/);
+  await clock.advance(10 * HOUR + MINUTE);
   assert.equal((await gladys.fake.ttsSynthesize('v'.repeat(500), 'en')).success, true);
-  assert.deepEqual(store.data.usage, { day: '2026-11-12', used: 500 });
+  assert.equal(total(store.data.usage), 500);
+});
+
+test('24 hours sliding, not the UTC day: no reset at midnight, nor by a restart, nor by a wall clock jump', async () => {
+  // 23:50 UTC: the limit reached just before midnight.
+  const clock = testClock({ start: Date.UTC(2026, 10, 11, 23, 50, 0) });
+  const store = createMemoryStore();
+  const first = await makeApp({ store, clock, config: LIMITED });
+  assert.equal((await first.gladys.fake.ttsSynthesize('a'.repeat(600), 'en')).success, true);
+  await clock.advance(50 * SECOND);
+  assert.equal((await first.gladys.fake.ttsSynthesize('b'.repeat(400), 'en')).success, true);
+  // Midnight UTC passed: still full (a calendar day would allow 1,000 more).
+  await clock.advance(15 * MINUTE);
+  assert.match((await first.gladys.fake.ttsSynthesize('c'.repeat(10), 'en')).error, /daily limit/);
+  await first.app.stop();
+  // A restart: the count comes back from /data.
+  const second = await makeApp({ store, clock, config: LIMITED });
+  assert.equal(second.app.used(), 1000);
+  assert.match((await second.gladys.fake.ttsSynthesize('c'.repeat(10), 'en')).error, /daily limit/);
+  await second.app.stop();
+  // The wall clock jumps two days ahead while the process runs (NTP, a VM
+  // restored): the window stays on the monotonic clock.
+  const jumped = { ...clock, now: () => clock.now() + 48 * HOUR };
+  const third = await makeApp({ store, clock: jumped, config: LIMITED });
+  assert.equal(third.app.used(), 0, 'a count 2 days old (by the wall clock) left at the restart');
+  const fourth = await makeApp({ store: createMemoryStore(), clock: jumped, config: LIMITED });
+  await fourth.gladys.fake.ttsSynthesize('d'.repeat(900), 'en');
+  // Same process, wall clock thrown 3 days further: nothing freed.
+  const shifted = { ...clock, now: () => clock.now() + 120 * HOUR };
+  fourth.app.wallNow = shifted.now;
+  assert.match(
+    (await fourth.gladys.fake.ttsSynthesize('e'.repeat(200), 'en')).error,
+    /daily limit/,
+  );
+  // The second count of a minute bucket lives 24 hours after IT, not after the first.
+  await clock.advance(23 * HOUR + 59 * MINUTE);
+  const fifth = await makeApp({ store: createMemoryStore(), clock, config: LIMITED });
+  await fifth.gladys.fake.ttsSynthesize('f'.repeat(100), 'en');
+  await clock.advance(50 * SECOND);
+  await fifth.gladys.fake.ttsSynthesize('g'.repeat(200), 'en');
+  assert.equal(fifth.app.buckets.length, 1, 'one bucket per minute');
+  await clock.advance(24 * HOUR - 20 * SECOND);
+  assert.equal(fifth.app.used(), 300, 'the bucket is not 24 hours past its last count');
+  await clock.advance(40 * SECOND);
+  assert.equal(fifth.app.used(), 0);
 });
 
 test('the limit reserves UTF-8 bytes (never fewer than the characters) without dg-char-count', async () => {
   const { gladys, app, dg } = await makeApp({ config: LIMITED });
   await gladys.fake.ttsSynthesize('Lumière allumée', 'fr');
-  assert.equal(app.usage.used, 17);
+  assert.equal(app.used(), 17);
   await gladys.fake.ttsSynthesize('客厅灯已打开', 'en');
-  assert.equal(app.usage.used, 35);
+  assert.equal(app.used(), 35);
   for (let i = 0; i < 100; i += 1) await gladys.fake.ttsSynthesize(`Été ${i} élevé`, 'fr');
   const billed = dg.calls.reduce((sum, c) => sum + reserveOf(c.text), 0);
-  assert.equal(app.usage.used, billed);
+  assert.equal(app.used(), billed);
   assert.ok(billed <= 1000, `${billed} billed`);
 });
 
 test('the count survives a restart; a connection never made is refunded', async () => {
-  const store = createMemoryStore({ usage: { day: '2026-11-11', used: 950 } });
+  const store = createMemoryStore({ usage: [[START - HOUR, 950]] });
   const dg = fakeSpeech(() => {
     throw new SpeechError('network', { code: 'ECONNREFUSED', sent: false });
   });
@@ -557,49 +601,63 @@ test('the count survives a restart; a connection never made is refunded', async 
     dg,
     config: { ...CONFIG, daily_char_limit: '1000' },
   });
-  assert.equal(app.usage.used, 950);
+  assert.equal(app.used(), 950);
   const ack = await gladys.fake.ttsSynthesize('x'.repeat(40), 'en');
   assert.match(ack.error, /could not be reached/);
-  assert.equal(app.usage.used, 950);
+  assert.equal(app.used(), 950);
   assert.equal((await gladys.fake.ttsSynthesize('x'.repeat(60), 'en')).success, false);
   assert.equal(dg.calls.length, 1);
 });
 
-test('another day in /data is not counted; a later day is never lost', async () => {
-  const old = createMemoryStore({ usage: { day: '2026-11-10', used: 999_000 } });
+test('/data: counts older than 24 hours dropped; a time ahead of the clock counted from now, never lost', async () => {
+  const old = createMemoryStore({
+    usage: [
+      [START - 24 * HOUR - SECOND, 999_000],
+      [START - 23 * HOUR, 300],
+    ],
+  });
   const a = await makeApp({ store: old });
-  assert.equal(a.app.usage.used, 0, 'yesterday does not count today');
-  assert.deepEqual(old.data.usage, { day: '2026-11-11', used: 0 });
-  // 2026-11-30 22:00 UTC, /data already on 2026-12-01 (the clock was right before).
-  const clock = testClock({ start: Date.UTC(2026, 10, 30, 22, 0, 0) });
-  const store = createMemoryStore({ usage: { day: '2026-12-01', used: 9_000 } });
-  const b = await makeApp({ store, clock });
-  assert.deepEqual(store.data.usage, { day: '2026-12-01', used: 9_000 });
-  await b.gladys.fake.ttsSynthesize('Hello', 'en');
-  assert.deepEqual(b.app.usage, { day: '2026-12-01', used: 9_005 });
-  await clock.advance(2 * HOUR + SECOND);
-  await b.gladys.fake.ttsSynthesize('Hello again', 'en');
-  assert.deepEqual(store.data.usage, { day: '2026-12-01', used: 9_016 });
-});
-
-test('a day of /data far ahead or unreadable: never a block for days, never a lost count', async () => {
-  assert.equal(nextDay('2026-11-30'), '2026-12-01');
-  assert.equal(nextDay('2026-12-31'), '2027-01-01');
-  assert.equal(nextDay('2028-02-28'), '2028-02-29');
-  const far = createMemoryStore({ usage: { day: '9999-12-31', used: 400 } });
-  const a = await makeApp({ store: far, config: LIMITED });
-  assert.deepEqual(far.data.usage, { day: '2026-11-11', used: 400 });
-  assert.equal((await a.gladys.fake.ttsSynthesize('x'.repeat(500), 'en')).success, true);
-  assert.match((await a.gladys.fake.ttsSynthesize('y'.repeat(200), 'en')).error, /daily limit/);
-  await a.clock.advance(14 * HOUR);
-  assert.equal((await a.gladys.fake.ttsSynthesize('y'.repeat(200), 'en')).success, true);
-  assert.deepEqual(far.data.usage, { day: '2026-11-12', used: 200 });
-  for (const day of ['zzzz', '2026-13-01', '2026-11-32', 20261111]) {
-    const bad = createMemoryStore({ usage: { day, used: 999 } });
-    const b = await makeApp({ store: bad });
-    assert.deepEqual(bad.data.usage, { day: '2026-11-11', used: 0 }, String(day));
-    assert.equal(b.app.usage.used, 0);
+  assert.equal(a.app.used(), 300, 'more than 24 hours ago does not count');
+  assert.equal(total(old.data.usage), 300);
+  await a.clock.advance(HOUR);
+  assert.equal(a.app.used(), 0, 'its 24 hours have passed');
+  // The clock is behind (no RTC, a VM restored): a count of /data two days
+  // ahead is counted from now and kept 24 hours, never dropped, never days.
+  const ahead = createMemoryStore({ usage: [[START + 48 * HOUR, 400]] });
+  const b = await makeApp({ store: ahead, config: LIMITED });
+  assert.equal(b.app.used(), 400);
+  assert.equal((await b.gladys.fake.ttsSynthesize('x'.repeat(500), 'en')).success, true);
+  assert.match((await b.gladys.fake.ttsSynthesize('y'.repeat(200), 'en')).error, /daily limit/);
+  await b.clock.advance(23 * HOUR);
+  assert.match((await b.gladys.fake.ttsSynthesize('y'.repeat(200), 'en')).error, /daily limit/);
+  await b.clock.advance(HOUR + MINUTE);
+  assert.equal((await b.gladys.fake.ttsSynthesize('y'.repeat(200), 'en')).success, true);
+  assert.equal(total(ahead.data.usage), 200);
+  // Foreign shapes are not counts.
+  for (const usage of [
+    { day: '2026-11-11', used: 999 },
+    [[START, -5]],
+    [[START, 1.5]],
+    [['x', 10]],
+    [[START, 10, 1]],
+    [null],
+    'abc',
+  ]) {
+    const c = await makeApp({ store: createMemoryStore({ usage }) });
+    assert.equal(c.app.used(), 0, JSON.stringify(usage));
   }
+  // More buckets than two days of minutes (a foreign file): kept as one, never lost.
+  const many = Array.from({ length: 3000 }, (_, i) => [START - i * SECOND, 1]);
+  const d = await makeApp({ store: createMemoryStore({ usage: many }) });
+  assert.equal(d.app.used(), 3000);
+  assert.equal(d.app.buckets.length, 1);
+  // Counts older than 24 hours are never part of it.
+  const mixed = [
+    ...Array.from({ length: 2000 }, (_, i) => [START - i * SECOND, 1]),
+    ...Array.from({ length: 1000 }, (_, i) => [START - 25 * HOUR - i * SECOND, 1]),
+  ];
+  const e = await makeApp({ store: createMemoryStore({ usage: mixed }) });
+  assert.equal(e.app.used(), 2000);
 });
 
 test('2 requests in flight, 8 waiting, the next refused; a waiter gives up at the deadline', async () => {
@@ -692,7 +750,7 @@ test('a reconnection reads the configuration again and republishes the status', 
 });
 
 test('/data unreadable: never overwritten, read again every 10 s, one read at a time, merged', async () => {
-  const store = createMemoryStore({ usage: { day: '2026-11-11', used: 100 } });
+  const store = createMemoryStore({ usage: [[START - HOUR, 100]] });
   store.unreadable = true;
   const { gladys, clock, app } = await makeApp({ store });
   assert.equal(store.loads, 1);
@@ -713,8 +771,8 @@ test('/data unreadable: never overwritten, read again every 10 s, one read at a 
   store.hang = false;
   app.loading = null; // the hung read is abandoned (test only)
   await app.loadStore();
-  assert.equal(app.usage.used, 105);
-  assert.deepEqual(store.data.usage, { day: '2026-11-11', used: 105 });
+  assert.equal(app.used(), 105);
+  assert.equal(total(store.data.usage), 105);
 });
 
 test('a slow /data delays the first synthesis 2 s at most; a failing save blocks nothing', async () => {
@@ -746,7 +804,7 @@ test('/data failing never blocks a synthesis; the limit holds in memory; the sta
   const over = await gladys.fake.ttsSynthesize('y'.repeat(600), 'en');
   assert.match(over.error, /daily limit/);
   assert.equal(dg.calls.length, 1);
-  assert.equal(app.usage.used, 600);
+  assert.equal(app.used(), 600);
   store.failSave = false;
   await gladys.fake.ttsSynthesize('z'.repeat(10), 'en');
   assert.equal(lastStatus(gladys)[0], true);
@@ -775,7 +833,7 @@ test('the count reaches /data before the request leaves (1 s at most for a stuck
   assert.equal(dg.calls.length, 0, 'waits for the write');
   await clock.advance(500);
   assert.equal(dg.calls.length, 1);
-  assert.equal(store.data.usage.used, 5);
+  assert.equal(total(store.data.usage), 5);
   assert.equal((await first).success, true);
   delay = 3_600_000;
   const second = gladys.fake.ttsSynthesize('Hello again', 'en');
@@ -799,19 +857,12 @@ test('stop while the count is being written: nothing sent, no client made, not c
   assert.equal(ack.success, false);
   assert.equal(dg.calls.length, 0);
   assert.equal(dg.clients.length, 0);
-  assert.equal(app.usage.used, 0);
+  assert.equal(app.used(), 0);
 });
 
 test('one status per change; secrets never in logs, statuses, /data or errors', async () => {
   const store = createMemoryStore();
-  const dg = fakeSpeech(() => {
-    throw new SpeechError('invalid', {
-      status: 400,
-      code: 'HTTP 400',
-      detail: 'HTTP 400',
-      unbilled: true,
-    });
-  });
+  const dg = fakeSpeech(status(400));
   const { gladys, logger } = await makeApp({ store, dg });
   const started = gladys.fake.connectionStatuses.length;
   const ack = await gladys.fake.ttsSynthesize('Hello', 'en');
@@ -850,7 +901,7 @@ test('the Test button: a short sentence in the chosen voice, never cached', asyn
 });
 
 test('the Test button respects the daily limit: refused, nothing sent', async () => {
-  const store = createMemoryStore({ usage: { day: '2026-11-11', used: 990 } });
+  const store = createMemoryStore({ usage: [[START - HOUR, 990]] });
   const { gladys, dg } = await makeApp({ store, config: LIMITED });
   const ack = await gladys.fake.action('test_voice', {});
   assert.equal(ack.success, false);
@@ -914,11 +965,9 @@ test('identical requests at the same time share one Deepgram request (a scene on
   releases[0]();
   const results = await Promise.all(acks);
   assert.ok(results.every((r) => r.success && r.data.audio === AUDIO));
-  assert.equal(app.usage.used, 20);
+  assert.equal(app.used(), 20);
   assert.equal(app.shared.size, 0);
-  dg.answer = () => {
-    throw new SpeechError('invalid', { status: 400, code: 'HTTP 400', detail: 'HTTP 400' });
-  };
+  dg.answer = status(400);
   const failed = await Promise.all([1, 2, 3].map(() => gladys.fake.ttsSynthesize('Other', 'en')));
   assert.ok(failed.every((r) => r.success === false && /refused the request/.test(r.error)));
   assert.equal(dg.calls.length, 2);
@@ -1023,34 +1072,31 @@ test('a cut connection stays counted (maybe billed), never sent again', async ()
   const { gladys, app, clock } = await makeApp({ dg });
   const cut = await gladys.fake.ttsSynthesize('Hello', 'en');
   assert.match(cut.error, /connection was cut/);
-  assert.equal(app.usage.used, 5);
+  assert.equal(app.used(), 5);
   await clock.advance(HOUR);
   assert.equal(dg.calls.length, 1);
 });
 
-test('a 429, a 5xx or an undocumented status stays counted (maybe billed), never sent again', async () => {
-  for (const [kind, status] of [
-    ['throttled', 429],
-    ['unavailable', 503],
-    ['invalid', 404],
-    ['bad_answer', 302],
-  ]) {
-    const dg = fakeSpeech(() => {
-      throw new SpeechError(kind, { status, code: `HTTP ${status}` });
-    });
-    const { gladys, app, clock } = await makeApp({ dg });
+test('every status but 413 stays counted (maybe billed), never sent again', async () => {
+  // 400, 401, 402, 403 and 415 are refusals by their nature, but the
+  // text-to-speech documentation does not say "not processed": counted.
+  for (const code of [400, 401, 402, 403, 415, 422, 429, 503, 404, 302]) {
+    const { gladys, app, clock, dg } = await makeApp({ dg: fakeSpeech(status(code)) });
     assert.equal((await gladys.fake.ttsSynthesize('Hello', 'en')).success, false);
-    assert.equal(app.usage.used, 5, String(status));
+    assert.equal(app.used(), 5, String(code));
     await clock.advance(6 * HOUR + MINUTE);
-    assert.equal(dg.calls.length, 1, String(status));
+    assert.equal(dg.calls.length, 1, String(code));
   }
+  const { gladys, app } = await makeApp({ dg: fakeSpeech(status(413)) });
+  assert.equal((await gladys.fake.ttsSynthesize('Hello', 'en')).success, false);
+  assert.equal(app.used(), 0, '413: "the audio file won\'t be created"');
 });
 
 const LONG = 'x'.repeat(450);
 
 test('/data never read or never written: only the reserve budget (1,000 characters), the status says so', async () => {
   // Never read: unreadable after a limit was reached.
-  const store = createMemoryStore({ usage: { day: '2026-11-11', used: 20_000 } });
+  const store = createMemoryStore({ usage: [[START - HOUR, 20_000]] });
   store.unreadable = true;
   const { gladys, dg } = await makeApp({ store });
   assert.match(lastStatus(gladys)[1], /only a reserve budget of 1000 characters/);
@@ -1124,23 +1170,57 @@ test('the voice of the language is part of the cache key', async () => {
   );
 });
 
-test('a refund after midnight UTC goes to the day the characters were counted on', async () => {
-  const clock = testClock({ start: Date.UTC(2026, 10, 11, 23, 59, 50) });
+test('a refund goes back to the bucket of its own request only', async () => {
+  const clock = testClock({ start: START });
   let n = 0;
   const dg = fakeSpeech(async () => {
     n += 1;
     if (n === 1) {
       await new Promise((resolve) => clock.timers.setTimeout(resolve, 20 * SECOND));
-      throw new SpeechError('invalid', { status: 400, code: 'HTTP 400', unbilled: true });
+      throw classifyStatus(413);
     }
     return { audio: MP3 };
   });
   const { gladys, app } = await makeApp({ dg, clock });
-  const first = gladys.fake.ttsSynthesize('Hello', 'en'); // counted on 11-11, refused at 00:00:10
+  const first = gladys.fake.ttsSynthesize('Hello', 'en'); // 5 counted, refused 20 s later
   await settle();
-  await clock.advance(15 * SECOND); // midnight passed
-  assert.equal((await gladys.fake.ttsSynthesize('Other', 'en')).success, true); // 5 characters, 11-12
+  await clock.advance(15 * SECOND);
+  assert.equal((await gladys.fake.ttsSynthesize('Other', 'en')).success, true); // 5 more
+  assert.equal(app.used(), 10);
   await clock.advance(5 * SECOND);
   assert.equal((await first).success, false);
-  assert.deepEqual(app.usage, { day: '2026-11-12', used: 5 });
+  assert.equal(app.used(), 5);
+});
+
+test('dg-char-count out of proportion with the text: ignored, the reservation kept, a warning without the text', async () => {
+  let chars;
+  const { gladys, app, logger } = await makeApp({ dg: fakeSpeech(() => ({ audio: MP3, chars })) });
+  // 24 characters, 26 UTF-8 bytes reserved.
+  const texts = [
+    'Lumière allumée au salon',
+    'Lumière allumée au palon',
+    'Lumière allumée au balon',
+  ];
+  assert.equal(charsOf(texts[0]), 24);
+  assert.equal(reserveOf(texts[0]), 26);
+  let expected = 0;
+  for (const [i, header] of [0, 2, 1_000_000].entries()) {
+    chars = header;
+    assert.equal((await gladys.fake.ttsSynthesize(texts[i], 'fr')).success, true);
+    expected += 26;
+    assert.equal(app.used(), expected, `header ${header}`);
+  }
+  const warnings = logger.lines.filter((l) => l.includes('out of proportion'));
+  assert.equal(warnings.length, 3);
+  assert.ok(
+    warnings.every((l) => l.startsWith('warn ') && !l.includes('Lumière') && !l.includes('salon')),
+  );
+  // At the floor (24, the code points) and up to twice the reservation: believed.
+  chars = 24;
+  await gladys.fake.ttsSynthesize('Lumière allumée au talon', 'fr');
+  assert.equal(app.used(), expected + 24);
+  chars = 52;
+  await gladys.fake.ttsSynthesize('Lumière allumée au valon', 'fr');
+  assert.equal(app.used(), expected + 24 + 52);
+  assert.equal(logger.lines.filter((l) => l.includes('out of proportion')).length, 3);
 });

@@ -142,9 +142,12 @@ export const MIN_DAILY_LIMIT = 200;
 export const MAX_DAILY_LIMIT = 5_000_000;
 /**
  * While /data was never read (unreadable, read-only volume, not mounted) or
- * cannot be written, the count may be lost at a restart: the day's budget is
+ * cannot be written, the count may be lost at a restart: the 24-hour budget is
  * then the smaller of the daily limit and this many characters (0.03 USD).
  */
 export const FALLBACK_DAILY_CHARS = 1000;
+/** The daily limit applies to any 24 hours (a sliding window), counted per minute. */
+export const WINDOW_MS = 24 * 3_600_000;
+export const BUCKET_MS = 60_000;
 /** The `dg-char-count` header read only when it is a plain number this small. */
 export const MAX_CHAR_COUNT = 1_000_000;

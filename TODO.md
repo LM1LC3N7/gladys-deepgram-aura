@@ -20,7 +20,11 @@
 - [ ] Whether a 401 with `INSUFFICIENT_PERMISSIONS` (a key whose role cannot
       use text to speech) really happens on `/v1/speak`: taken as a refused key
       (fix it by a key with the right role).
-- [ ] The 402 on text to speech (documented under speech to text only).
+- [ ] The 402 on text to speech (documented under speech to text only): it pauses
+      and stays counted.
+- [ ] Whether Deepgram bills a 400, 401, 403 or 415 on `/v1/speak`: refusals by
+      their nature, but the text-to-speech documentation does not say "not
+      processed", so they stay counted until known (only 413 is given back).
 - [ ] The `content-type` of the clip (`audio/mpeg` in the example; other MP3
       names, `application/octet-stream` or none accepted, then the first bytes
       must be an ID3 tag or an MPEG frame sync).
@@ -64,19 +68,25 @@ Token <key>`. Never `callback` (the clip would go elsewhere), never
   Deepgram bills per character and does not say how it counts them; the
   reservation is the UTF-8 size of the text (never fewer than its code points
   or UTF-16 units), then, on a 200, set to `dg-char-count` (fewer given back
-  to the same UTC day, more added); without that header the reservation
-  stays. Texts are cut on code points (`max_text_chars`, 100 to 2,000).
+  to the bucket of the request, more added now); without that header the
+  reservation stays. A header out of proportion with the text (below its code
+  points, or above both twice the reservation and 2,000) is ignored: the
+  reservation stays, a warning is logged without the text. Texts are cut on code points (`max_text_chars`, 100 to 2,000).
 - **Daily limit, not monthly**: 10,000 characters by default (about 0.30 USD
-  a day), UTC day, counted before the request leaves; a day ahead in `/data`
-  kept (clock behind), further ahead carried over onto today.
-- **Refunded only when certainly not billed** (lesson of wave 2): a
-  connection never opened, or HTTP 400, 401, 402, 403, 413, 415, which the
-  Deepgram "Errors" page describes as refusals before synthesis ("the audio
-  file won't be created" for 413). 422, 429, 5xx, 404 and every undocumented
-  status are "may have left": counted, never sent again; 429 and 5xx still
-  pause, `Retry-After` honoured.
+  a day), over any 24 hours (sliding window, one bucket per minute, as in
+  gladys-cartesia), counted before the request leaves. The window runs on the
+  monotonic clock; `/data` keeps `[wall time, characters]` per bucket, and a
+  time ahead of the clock is counted from now (never dropped early). No reset
+  at midnight UTC, so never twice the limit around it.
+- **Refunded only when certainly not billed** (lesson of wave 2, strict
+  rule): a connection never opened, or HTTP 413, the one status the Deepgram
+  text-to-speech documentation describes as not processed ("the audio file
+  won't be created"). 400, 401, 402, 403, 415 (refusals by their nature, but
+  not documented as not processed for `/v1/speak`), 422, 429, 5xx, 404 and
+  every undocumented status are "may have left": counted, never sent again;
+  402, 429 and 5xx still pause, `Retry-After` honoured.
 - **Reserve budget**: while /data was never read or cannot be written, the
-  smaller of the daily limit and 1,000 characters (`FALLBACK_DAILY_CHARS`,
+  smaller of the daily limit and 1,000 characters over the same 24 hours (`FALLBACK_DAILY_CHARS`,
   about 0.03 USD, i.e. two announcements of up to ~500 characters).
 - **Only a 401 is a refusal**. A 402 (no credit) pauses like a 429 or a 5xx
   and says "add credit"; a 403 (no access to the model) is "denied", never a

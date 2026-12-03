@@ -497,8 +497,8 @@
         "fr": "Limite quotidienne (caractères)"
       },
       "description": {
-        "en": "Nothing more is sent to Deepgram once this many characters were counted in the day (UTC). The default, 10,000 characters, costs about 0.30 USD a day at most. A clip served from memory (the same sentence again) is not counted.",
-        "fr": "Plus rien n’est envoyé à Deepgram une fois ce nombre de caractères compté dans la journée (UTC). La valeur par défaut, 10 000 caractères, coûte au plus environ 0,30 USD par jour. Un clip resservi depuis la mémoire (la même phrase à nouveau) n’est pas compté."
+        "en": "Nothing more is sent to Deepgram once this many characters were counted over the last 24 hours (a sliding window). The default, 10,000 characters, costs about 0.30 USD a day at most. A clip served from memory (the same sentence again) is not counted.",
+        "fr": "Plus rien n’est envoyé à Deepgram une fois ce nombre de caractères compté sur les dernières 24 heures (fenêtre glissante). La valeur par défaut, 10 000 caractères, coûte au plus environ 0,30 USD par jour. Un clip resservi depuis la mémoire (la même phrase à nouveau) n’est pas compté."
       },
       "required": false,
       "default": 10000,

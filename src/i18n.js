@@ -35,16 +35,16 @@ export const ALL_TEXTS = {
     fr: 'Prêt. La clé est vérifiée par Deepgram à la première annonce ou avec le bouton Tester.',
   },
   not_persisted: {
-    en: 'Ready, but the daily counter is not saved (/data unread, read-only or slow): only a reserve budget of {limit} characters is allowed today until it is.',
-    fr: 'Prêt, mais le compteur quotidien n’est pas enregistré (/data non lu, en lecture seule ou lent) : seul un budget de secours de {limit} caractères est permis aujourd’hui tant qu’il ne l’est pas.',
+    en: 'Ready, but the daily counter is not saved (/data unread, read-only or slow): only a reserve budget of {limit} characters in 24 hours is allowed until it is.',
+    fr: 'Prêt, mais le compteur quotidien n’est pas enregistré (/data non lu, en lecture seule ou lent) : seul un budget de secours de {limit} caractères sur 24 heures est permis tant qu’il ne l’est pas.',
   },
   limit_fallback: {
-    en: 'The reserve budget of {limit} characters is reached ({used} counted today, UTC) while /data is unread or cannot be written: nothing more is sent until it works again, or tomorrow (UTC).',
-    fr: 'Le budget de secours de {limit} caractères est atteint ({used} comptés aujourd’hui, UTC) alors que /data est illisible ou non inscriptible : plus rien n’est envoyé tant qu’il ne refonctionne pas, ou avant demain (UTC).',
+    en: 'The reserve budget of {limit} characters is reached ({used} counted over the last 24 hours) while /data is unread or cannot be written: nothing more is sent until it works again, or until characters counted 24 hours ago free up.',
+    fr: 'Le budget de secours de {limit} caractères est atteint ({used} comptés sur les dernières 24 heures) alors que /data est illisible ou non inscriptible : plus rien n’est envoyé tant qu’il ne refonctionne pas, ou avant que des caractères comptés il y a 24 heures se libèrent.',
   },
   working: {
-    en: 'Deepgram answered; {used} characters counted today (UTC).',
-    fr: 'Deepgram a répondu ; {used} caractères comptés aujourd’hui (UTC).',
+    en: 'Deepgram answered; {used} characters counted over the last 24 hours.',
+    fr: 'Deepgram a répondu ; {used} caractères comptés sur les dernières 24 heures.',
   },
   refused: {
     en: 'Deepgram refused this API key (HTTP 401: wrong, deleted or expired key, or a key without the right to use text to speech). Nothing is sent with it until the key changes or the Test button succeeds.',
@@ -83,8 +83,8 @@ export const ALL_TEXTS = {
     fr: 'Le clip dépasse les 5 Mo acceptés par Gladys.',
   },
   limit_reached: {
-    en: 'The daily limit of {limit} characters is reached ({used} counted today, UTC): nothing more is sent before tomorrow (UTC) or a higher limit.',
-    fr: 'La limite quotidienne de {limit} caractères est atteinte ({used} comptés aujourd’hui, UTC) : plus rien n’est envoyé avant demain (UTC) ou une limite plus haute.',
+    en: 'The daily limit of {limit} characters is reached ({used} counted over the last 24 hours): nothing more is sent until characters counted 24 hours ago free up, or a higher limit.',
+    fr: 'La limite quotidienne de {limit} caractères est atteinte ({used} comptés sur les dernières 24 heures) : plus rien n’est envoyé avant que des caractères comptés il y a 24 heures se libèrent, ou une limite plus haute.',
   },
   busy: {
     en: 'Too many announcements at once: this one was not sent.',

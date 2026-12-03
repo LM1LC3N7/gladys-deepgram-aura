@@ -59,11 +59,13 @@ scripts/                          cover.png generator, mutation runner and list
 - **The bill is the user's.** Only the Aura-2 voices of the list, each for
   its own language; never a retry; never a redirect followed; never
   `callback` nor `mip_opt_out`; each text cut to `max_text_chars`; the daily
-  limit (10,000 characters by default, UTC day) reserved BEFORE a request
-  leaves as the UTF-8 size of the text (never below Deepgram's count), then
-  set to `dg-char-count`; given back only when the request never left or
-  Deepgram answered a status it documents as not processed (400, 401, 402,
-  403, 413, 415); a reserve budget (1,000 characters) while `/data` is unread
+  limit (10,000 characters by default, over any 24 hours: a sliding window on
+  the monotonic clock, kept in `/data`) reserved BEFORE a request leaves as
+  the UTF-8 size of the text (never below Deepgram's count), then set to
+  `dg-char-count` only when it is in proportion with the text (never below
+  its code points); given back only when the request never left or Deepgram
+  answered 413, the one status its text-to-speech documentation describes as
+  not processed (400, 401, 402, 403, 415 stay counted); a reserve budget (1,000 characters) while `/data` is unread
   or cannot be written; the Test button respects the pause and the limit.
 - **Never the key** in a log, the status, an error, `/data` or a test fixture
   other than the made-up ones of `test/helpers/app.js` (built at run time). The
