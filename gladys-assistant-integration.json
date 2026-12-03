@@ -1,177 +1,573 @@
 {
   "manifest_version": 1,
-  "type": "device",
-  "name": "Demo Devices Template",
+  "type": "tts",
+  "name": "Deepgram Aura",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Deepgram Aura-2 voices for Gladys announcements, with your own API key.",
+    "fr": "Voix Deepgram Aura-2 pour les annonces de Gladys, avec votre clé d’API."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "version": "0.1.0",
+  "docker_image": "ghcr.io/lm1lc3n7/gladys-deepgram-aura:0.1.0",
+  "gladys_version": ">=5.3.0",
+  "cover_image": "https://raw.githubusercontent.com/LM1LC3N7/gladys-deepgram-aura/main/cover.png",
+  "categories": ["assistants"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Your Deepgram project",
+        "fr": "Votre projet Deepgram"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Deepgram bills text to speech per character of text, from the credit of your project: 0.030 USD per 1,000 characters for Aura-2 on pay as you go (December 2026). Create an API key in the Deepgram console (project, API Keys); a new account gets a trial credit.",
+        "fr": "Deepgram facture la synthèse vocale au caractère de texte, sur le crédit de votre projet : 0,030 USD les 1 000 caractères pour Aura-2 en paiement à l’usage (décembre 2026). Créez une clé d’API dans la console Deepgram (projet, API Keys) ; un nouveau compte reçoit un crédit d’essai."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://deepgram.com/pricing",
+          "label": {
+            "en": "Deepgram prices",
+            "fr": "Tarifs de Deepgram"
+          }
+        },
+        {
+          "url": "https://console.deepgram.com/",
+          "label": {
+            "en": "Deepgram console",
+            "fr": "Console Deepgram"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "api_key",
+      "type": "secret",
+      "label": {
+        "en": "API key",
+        "fr": "Clé d’API"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "Kept by Gladys in its database, never shown again, sent only to Deepgram.",
+        "fr": "Gardée par Gladys dans sa base, jamais réaffichée, envoyée seulement à Deepgram."
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
+      "key": "voice_fr",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "label": {
+        "en": "French voice",
+        "fr": "Voix française"
+      },
+      "description": {
+        "en": "The Aura-2 voice that says the announcements in this language (all Aura-2 voices cost the same).",
+        "fr": "La voix Aura-2 qui dit les annonces dans cette langue (toutes les voix Aura-2 coûtent le même prix)."
+      },
       "required": false,
-      "default": "celsius",
+      "default": "aura-2-agathe-fr",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "aura-2-agathe-fr",
+          "label": {
+            "en": "Agathe (feminine)",
+            "fr": "Agathe (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-hector-fr",
+          "label": {
+            "en": "Hector (masculine)",
+            "fr": "Hector (masculine)"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "voice_en",
+      "type": "select",
+      "label": {
+        "en": "English voice",
+        "fr": "Voix anglaise"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "The Aura-2 voice that says the announcements in this language (all Aura-2 voices cost the same).",
+        "fr": "La voix Aura-2 qui dit les annonces dans cette langue (toutes les voix Aura-2 coûtent le même prix)."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "aura-2-thalia-en",
+      "options": [
+        {
+          "value": "aura-2-amalthea-en",
+          "label": {
+            "en": "Amalthea (feminine)",
+            "fr": "Amalthea (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-andromeda-en",
+          "label": {
+            "en": "Andromeda (feminine)",
+            "fr": "Andromeda (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-apollo-en",
+          "label": {
+            "en": "Apollo (masculine)",
+            "fr": "Apollo (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-arcas-en",
+          "label": {
+            "en": "Arcas (masculine)",
+            "fr": "Arcas (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-aries-en",
+          "label": {
+            "en": "Aries (masculine)",
+            "fr": "Aries (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-asteria-en",
+          "label": {
+            "en": "Asteria (feminine)",
+            "fr": "Asteria (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-athena-en",
+          "label": {
+            "en": "Athena (feminine)",
+            "fr": "Athena (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-atlas-en",
+          "label": {
+            "en": "Atlas (masculine)",
+            "fr": "Atlas (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-aurora-en",
+          "label": {
+            "en": "Aurora (feminine)",
+            "fr": "Aurora (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-callista-en",
+          "label": {
+            "en": "Callista (feminine)",
+            "fr": "Callista (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-cora-en",
+          "label": {
+            "en": "Cora (feminine)",
+            "fr": "Cora (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-cordelia-en",
+          "label": {
+            "en": "Cordelia (feminine)",
+            "fr": "Cordelia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-delia-en",
+          "label": {
+            "en": "Delia (feminine)",
+            "fr": "Delia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-draco-en",
+          "label": {
+            "en": "Draco (masculine)",
+            "fr": "Draco (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-electra-en",
+          "label": {
+            "en": "Electra (feminine)",
+            "fr": "Electra (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-harmonia-en",
+          "label": {
+            "en": "Harmonia (feminine)",
+            "fr": "Harmonia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-helena-en",
+          "label": {
+            "en": "Helena (feminine)",
+            "fr": "Helena (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-hera-en",
+          "label": {
+            "en": "Hera (feminine)",
+            "fr": "Hera (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-hermes-en",
+          "label": {
+            "en": "Hermes (masculine)",
+            "fr": "Hermes (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-hyperion-en",
+          "label": {
+            "en": "Hyperion (masculine)",
+            "fr": "Hyperion (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-iris-en",
+          "label": {
+            "en": "Iris (feminine)",
+            "fr": "Iris (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-janus-en",
+          "label": {
+            "en": "Janus (feminine)",
+            "fr": "Janus (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-juno-en",
+          "label": {
+            "en": "Juno (feminine)",
+            "fr": "Juno (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-jupiter-en",
+          "label": {
+            "en": "Jupiter (masculine)",
+            "fr": "Jupiter (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-luna-en",
+          "label": {
+            "en": "Luna (feminine)",
+            "fr": "Luna (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-mars-en",
+          "label": {
+            "en": "Mars (masculine)",
+            "fr": "Mars (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-minerva-en",
+          "label": {
+            "en": "Minerva (feminine)",
+            "fr": "Minerva (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-neptune-en",
+          "label": {
+            "en": "Neptune (masculine)",
+            "fr": "Neptune (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-odysseus-en",
+          "label": {
+            "en": "Odysseus (masculine)",
+            "fr": "Odysseus (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-ophelia-en",
+          "label": {
+            "en": "Ophelia (feminine)",
+            "fr": "Ophelia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-orion-en",
+          "label": {
+            "en": "Orion (masculine)",
+            "fr": "Orion (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-orpheus-en",
+          "label": {
+            "en": "Orpheus (masculine)",
+            "fr": "Orpheus (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-pandora-en",
+          "label": {
+            "en": "Pandora (feminine)",
+            "fr": "Pandora (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-phoebe-en",
+          "label": {
+            "en": "Phoebe (feminine)",
+            "fr": "Phoebe (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-pluto-en",
+          "label": {
+            "en": "Pluto (masculine)",
+            "fr": "Pluto (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-saturn-en",
+          "label": {
+            "en": "Saturn (masculine)",
+            "fr": "Saturn (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-selene-en",
+          "label": {
+            "en": "Selene (feminine)",
+            "fr": "Selene (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-thalia-en",
+          "label": {
+            "en": "Thalia (feminine)",
+            "fr": "Thalia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-theia-en",
+          "label": {
+            "en": "Theia (feminine)",
+            "fr": "Theia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-vesta-en",
+          "label": {
+            "en": "Vesta (feminine)",
+            "fr": "Vesta (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-zeus-en",
+          "label": {
+            "en": "Zeus (masculine)",
+            "fr": "Zeus (masculine)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "voice_de",
+      "type": "select",
+      "label": {
+        "en": "German voice",
+        "fr": "Voix allemande"
+      },
+      "description": {
+        "en": "The Aura-2 voice that says the announcements in this language (all Aura-2 voices cost the same).",
+        "fr": "La voix Aura-2 qui dit les annonces dans cette langue (toutes les voix Aura-2 coûtent le même prix)."
+      },
+      "required": false,
+      "default": "aura-2-julius-de",
+      "options": [
+        {
+          "value": "aura-2-aurelia-de",
+          "label": {
+            "en": "Aurelia (feminine)",
+            "fr": "Aurelia (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-elara-de",
+          "label": {
+            "en": "Elara (feminine)",
+            "fr": "Elara (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-fabian-de",
+          "label": {
+            "en": "Fabian (masculine)",
+            "fr": "Fabian (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-julius-de",
+          "label": {
+            "en": "Julius (masculine)",
+            "fr": "Julius (masculine)"
+          }
+        },
+        {
+          "value": "aura-2-kara-de",
+          "label": {
+            "en": "Kara (feminine)",
+            "fr": "Kara (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-lara-de",
+          "label": {
+            "en": "Lara (feminine)",
+            "fr": "Lara (féminine)"
+          }
+        },
+        {
+          "value": "aura-2-viktoria-de",
+          "label": {
+            "en": "Viktoria (feminine)",
+            "fr": "Viktoria (féminine)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "default_language",
+      "type": "select",
+      "label": {
+        "en": "Language when unknown",
+        "fr": "Langue si inconnue"
+      },
+      "description": {
+        "en": "The voice used when Gladys sends no language, or another one.",
+        "fr": "La voix utilisée quand Gladys n’envoie pas de langue, ou une autre."
+      },
+      "required": false,
+      "default": "en",
+      "options": [
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand"
+          }
+        }
+      ]
+    },
+    {
+      "key": "daily_char_limit",
+      "type": "number",
+      "label": {
+        "en": "Daily limit (characters)",
+        "fr": "Limite quotidienne (caractères)"
+      },
+      "description": {
+        "en": "Nothing more is sent to Deepgram once this many characters were counted in the day (UTC). The default, 10,000 characters, costs about 0.30 USD a day at most. A clip served from memory (the same sentence again) is not counted.",
+        "fr": "Plus rien n’est envoyé à Deepgram une fois ce nombre de caractères compté dans la journée (UTC). La valeur par défaut, 10 000 caractères, coûte au plus environ 0,30 USD par jour. Un clip resservi depuis la mémoire (la même phrase à nouveau) n’est pas compté."
+      },
+      "required": false,
+      "default": 10000,
+      "min": 200,
+      "max": 5000000
+    },
+    {
+      "key": "max_text_chars",
+      "type": "number",
+      "label": {
+        "en": "Maximum length of a text (characters)",
+        "fr": "Longueur maximale d’un texte (caractères)"
+      },
+      "description": {
+        "en": "A longer text is cut (at a space when possible) before it is sent: 1,000 characters is about a minute of speech. Deepgram takes 2,000 at most.",
+        "fr": "Un texte plus long est coupé (sur une espace si possible) avant l’envoi : 1 000 caractères font environ une minute de parole. Deepgram en accepte 2 000 au plus."
+      },
+      "required": false,
+      "default": 1000,
+      "min": 100,
+      "max": 2000
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
-    }
-  ],
-  "scene_triggers": [
-    {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
-      "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+      "key": "test_voice",
+      "label": {
+        "en": "Test the voice",
+        "fr": "Tester la voix"
       },
+      "description": {
+        "en": "Asks Deepgram for a short sentence (about 45 billed characters) with the saved settings and says how it went. Nothing is played.",
+        "fr": "Demande à Deepgram une courte phrase (environ 45 caractères facturés) avec les réglages enregistrés et dit comment cela s’est passé. Rien n’est joué."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
-          "key": "device",
+          "key": "language",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "Voice to test",
+            "fr": "Voix à tester"
+          },
+          "required": false,
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "fr",
+              "label": {
+                "en": "French voice",
+                "fr": "Voix française"
+              }
+            },
+            {
+              "value": "en",
+              "label": {
+                "en": "English voice",
+                "fr": "Voix anglaise"
+              }
+            },
+            {
+              "value": "de",
+              "label": {
+                "en": "German voice",
+                "fr": "Voix allemande"
+              }
+            }
           ]
         }
-      ],
-      "variables": [
-        {
-          "key": "target",
-          "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
-        }
       ]
-    }
-  ],
-  "scene_actions": [
-    {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
-      },
-      "timeout_seconds": 15,
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
-      "outputs": [
-        {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
-        }
-      ]
-    }
-  ],
-  "widgets": [
-    {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
-      },
-      "icon": "activity",
-      "action_timeout_seconds": 15
     }
   ]
 }

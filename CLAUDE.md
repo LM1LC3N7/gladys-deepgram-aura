@@ -5,22 +5,28 @@ contributors.
 
 ## What this is
 
-A Gladys Assistant **external integration**: a Node.js service (Node 22+, ESM,
-no build step) that runs in its own sandboxed Docker container and talks to
-Gladys through
-[`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js),
-its only runtime dependency. It started from the official JavaScript template.
+A Gladys Assistant **external integration** of type `tts` (text-to-speech
+provider, Gladys 5.3.0+): a Node.js service (Node 22+, ESM, no build step) in
+its own sandboxed Docker container, talking to Gladys through
+[`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js)
+and to **Deepgram** through its official REST API (`POST /v1/speak`, Node's
+`fetch`, no other dependency) with the API key of the user's own project,
+billed per character of text (Aura-2 voices). Gladys
+sends a text (2,000 characters at most) and a language; the integration
+answers an MP3 clip as `audio/mpeg;base64,...` within 25 s (Gladys waits
+30 s). Unofficial: not affiliated with Deepgram.
 
 ## Commands
 
 ```bash
 npm install
 npm test                                  # node --test, the built-in runner
-node --test test/devices.test.js          # one file
-node --test --test-name-pattern "plug"    # tests whose name matches
+node --test test/app.test.js              # one file
+node --test --test-name-pattern "limit"   # tests whose name matches
 npm run lint                              # ESLint
 npm run format:check                      # Prettier, as the CI runs it
 npm run format                            # Prettier, fix in place
+npm run mutants                           # mutation check (scripts/mutants.json), use memcap
 npx github:GladysAssistant/integration-store .   # store admission checks
 ```
 
@@ -31,40 +37,53 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
-src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
+index.js                          SDK wiring only: DeepgramAuraApp, FileStore, createSpeech
+src/app.js                        DeepgramAuraApp: handlers, configuration, voice, text bound,
+                                  cache, daily limit, queue, pause, refusal, status, Test button
+src/deepgram.js                   the only network access: one POST, error classes by
+                                  status (billed or not), dg-char-count, bounded read of
+                                  the clip (MP3 checked), no redirect
+src/config.js                     the form, checked (never throws, never shows a bad value)
+src/store.js                      /data/deepgram-aura.json (count, pause, refusal)
+src/constants.js                  endpoint, Aura-2 voices per language, bounds
+src/i18n.js                       runtime texts (en/fr)
+gladys-assistant-integration.json manifest: type tts, config, Test action
 docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
-.github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
+test/                             node --test: fake Gladys, scripted Deepgram, virtual clock;
+                                  test/deepgram.test.js: the real fetch on a local server
+scripts/                          cover.png generator, mutation runner and list
 ```
 
 ## Rules
 
-- **External ids are forever.** Build them with
-  `gladys.externalIds(type, platformId)`, `platformId` being the unique id the
-  platform gives the device (serial, cloud id, MAC), never a label. Gladys keys
-  devices, their history, scenes and dashboards on them: changing one creates a
-  new device and orphans the old one. The same goes for every key users store:
-  manifest `config_schema`, `actions`, widget and scene keys, feature keys.
-- **Every feature carries `name`, `min`, `max`, `read_only` and
-  `has_feedback`**, even where they mean nothing: Gladys stores them NOT NULL.
-  `min`/`max` are `0`/`1` for a binary feature, the real range for a numeric
-  one, `0`/`0` for a feature without a range (text, image...). A missing one
-  can pass the publication on a core that does not check it, then fail when
-  the user clicks "Add" (HTTP 422 `t_device_feature.min cannot be null`). The
-  SDK's fake Gladys refuses it on publication, and `test/devices.test.js`
-  checks them.
-- **The container rootfs is read-only.** Write only under `/data`, the one
-  writable volume. Never log tokens, passwords or API keys.
+- **The bill is the user's.** Only the Aura-2 voices of the list, each for
+  its own language; never a retry; never a redirect followed; never
+  `callback` nor `mip_opt_out`; each text cut to `max_text_chars`; the daily
+  limit (10,000 characters by default, UTC day) reserved BEFORE a request
+  leaves as the UTF-8 size of the text (never below Deepgram's count), then
+  set to `dg-char-count`; given back only when the request never left or
+  Deepgram answered a status it documents as not processed (400, 401, 402,
+  403, 413, 415); a reserve budget (1,000 characters) while `/data` is unread
+  or cannot be written; the Test button respects the pause and the limit.
+- **Never the key** in a log, the status, an error, `/data` or a test fixture
+  other than the made-up ones of `test/helpers/app.js` (built at run time). The
+  body of a Deepgram error is never read (it may quote the text). The spoken
+  text is never logged nor written to `/data` (only its length).
+- **Only a 401 is a refusal** of the key; a 402 is "no credit" (a pause), a
+  403 is "denied". A refused key is never sent again by itself; a new key is
+  always tried (full hash in memory; two 8-bit prints in `/data`).
+- **Throttling, 5xx or 402**: a pause on the monotonic clock (60 s doubled up
+  to 1 h, Retry-After up to 6 h), its wall end in `/data`; the wall clock
+  serves only `/data` and the calendar day (UTC) of the limit.
+- **/data unreadable is not empty**: read again every 10 s, one read at a time,
+  never written before it was read; a synthesis waits 2 s for it at most.
+- **Config keys and the action key are forever** (`api_key`,
+  `voice_fr|en|de`, `default_language`, `daily_char_limit`,
+  `max_text_chars`, `test_voice`): users store their values.
+- **The container rootfs is read-only.** Write only under `/data`.
 - **Versions belong to the Release workflow** (Actions → Release). Never edit
   `version` in `package.json` or in the manifest, nor the `docker_image` tag,
-  by hand — except on the README's hand-pushed tag path, which bumps all three
+  by hand — except on the hand-pushed tag path, which bumps all three
   together before tagging. `test/manifest.test.js` checks they agree.
 - **Changelog.** Every user-visible change adds a line under `## [Unreleased]`
   in `CHANGELOG.md` (`### Added`, `Changed`, `Fixed`, `Removed`, `Security`).
@@ -81,4 +100,5 @@ test/                             node --test, against the SDK's fake Gladys (in
 - **User-facing text** is bilingual (English and French): action messages,
   manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
-  in English. Tests never touch the network.
+  in English. Tests never touch the network (the SDK tests talk to a local
+  server on 127.0.0.1).

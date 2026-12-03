@@ -1,0 +1,530 @@
+[
+  {
+    "name": "refused keys sent again",
+    "file": "src/app.js",
+    "from": "if (!allowRefused && this.isRefused(cfg)) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "no pause gate",
+    "file": "src/app.js",
+    "from": "    if (left > 0) {\n      throw new Error(",
+    "to": "    if (false) {\n      throw new Error("
+  },
+  {
+    "name": "pause never doubled",
+    "file": "src/app.js",
+    "from": "this.pauseStep ? Math.min(this.pauseStep * 2, PAUSE_MAX_MS) : PAUSE_MIN_MS",
+    "to": "PAUSE_MIN_MS"
+  },
+  {
+    "name": "pause doubled without a ceiling",
+    "file": "src/app.js",
+    "from": "Math.min(this.pauseStep * 2, PAUSE_MAX_MS)",
+    "to": "this.pauseStep * 2"
+  },
+  {
+    "name": "Retry-After unbounded",
+    "file": "src/app.js",
+    "from": "Math.min(err.retryAfterMs, RETRY_AFTER_MAX_MS)",
+    "to": "err.retryAfterMs"
+  },
+  {
+    "name": "far future pause from /data accepted",
+    "file": "src/app.js",
+    "from": "if (left > 0 && left <= RETRY_AFTER_MAX_MS) {",
+    "to": "if (left > 0) {"
+  },
+  {
+    "name": "402 does not pause",
+    "file": "src/app.js",
+    "from": "const PAUSING = new Set(['throttled', 'unavailable', 'no_credit']);",
+    "to": "const PAUSING = new Set(['throttled', 'unavailable']);"
+  },
+  {
+    "name": "credit pause not kept in /data",
+    "file": "src/app.js",
+    "from": "if (pause.credit === true) this.pauseCredit = true;",
+    "to": ""
+  },
+  {
+    "name": "daily limit not checked",
+    "file": "src/app.js",
+    "from": "if (this.usage.used + chars > limit) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "refunded on any error (a 429, a 422, a timeout)",
+    "file": "src/app.js",
+    "from": "if (unbilled) this.refund(",
+    "to": "if (true) this.refund("
+  },
+  {
+    "name": "never refunded",
+    "file": "src/app.js",
+    "from": "if (unbilled) this.refund(",
+    "to": "if (false) this.refund("
+  },
+  {
+    "name": "reservation below the UTF-8 size",
+    "file": "src/app.js",
+    "from": "export const reserveOf = (text) => Buffer.byteLength(text, 'utf8');",
+    "to": "export const reserveOf = (text) => [...text].length;"
+  },
+  {
+    "name": "text not bounded in characters",
+    "file": "src/app.js",
+    "from": "if (chars.length <= maxChars) return { text, cut: false };",
+    "to": "return { text, cut: false };"
+  },
+  {
+    "name": "cut on UTF-16 units (splits a character)",
+    "file": "src/app.js",
+    "from": "let kept = chars.slice(0, maxChars).join('');",
+    "to": "let kept = text.slice(0, maxChars);"
+  },
+  {
+    "name": "cut not at a space",
+    "file": "src/app.js",
+    "from": "if (space >= kept.length / 2) kept = kept.slice(0, space);",
+    "to": ""
+  },
+  {
+    "name": "clip read without bound",
+    "file": "src/deepgram.js",
+    "from": "if (size > max) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "no deadline on the request",
+    "file": "src/app.js",
+    "from": "const timer = this.timers.setTimeout(() => controller.abort(), left);",
+    "to": "const timer = undefined;"
+  },
+  {
+    "name": "queue unbounded",
+    "file": "src/app.js",
+    "from": "if (this.waiting.length >= MAX_WAITING)",
+    "to": "if (false)"
+  },
+  {
+    "name": "in flight unbounded",
+    "file": "src/app.js",
+    "from": "if (this.inFlight < MAX_IN_FLIGHT) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "/data written before it was read",
+    "file": "src/app.js",
+    "from": "    if (!this.storeReady) return Promise.resolve(false);\n",
+    "to": ""
+  },
+  {
+    "name": "second read of /data while one hangs",
+    "file": "src/app.js",
+    "from": "if (this.loading || this.storeReady || this.stopped) return this.loading;",
+    "to": "if (this.storeReady || this.stopped) return this.loading;"
+  },
+  {
+    "name": "/data read once only",
+    "file": "src/app.js",
+    "from": "          this.loadStore();\n        }, STORE_RETRY_MS);",
+    "to": "        }, STORE_RETRY_MS);"
+  },
+  {
+    "name": "first /data read not awaited",
+    "file": "src/app.js",
+    "from": "waits.push(within(this.firstLoad, STORE_LOAD_BUDGET_MS, this.timers));",
+    "to": "void 0;"
+  },
+  {
+    "name": "getConfig retried once",
+    "file": "src/app.js",
+    "from": "          this.refreshConfig(Math.min(delay * 2, CONFIG_RETRY_MAX_MS));\n",
+    "to": ""
+  },
+  {
+    "name": "getConfig spacing not growing",
+    "file": "src/app.js",
+    "from": "this.refreshConfig(Math.min(delay * 2, CONFIG_RETRY_MAX_MS));",
+    "to": "this.refreshConfig(delay);"
+  },
+  {
+    "name": "client kept after a key change",
+    "file": "src/app.js",
+    "from": "if (!this.client || this.clientKey !== key) {",
+    "to": "if (!this.client) {"
+  },
+  {
+    "name": "new key blocked in the same process",
+    "file": "src/app.js",
+    "from": "if (this.refusedFull) return this.refusedFull === sha256(credsOf(cfg));",
+    "to": "if (this.refusedFull && false) return true;"
+  },
+  {
+    "name": "one print only after a restart",
+    "file": "src/app.js",
+    "from": "return a === refused.fp[0] && b === refused.fp[1];",
+    "to": "return a === refused.fp[0];"
+  },
+  {
+    "name": "success does not lift the refusal",
+    "file": "src/app.js",
+    "from": "    this.refused = null;\n    this.refusedFull = null;\n    this.succeeded = { key: cfg.key };",
+    "to": "    this.succeeded = { key: cfg.key };"
+  },
+  {
+    "name": "Test button blocked by a refusal",
+    "file": "src/app.js",
+    "from": "      allowRefused: true,\n",
+    "to": ""
+  },
+  {
+    "name": "status sent at every call",
+    "file": "src/app.js",
+    "from": "if (id === this.lastStatus) return;",
+    "to": ""
+  },
+  {
+    "name": "cache key without the voice",
+    "file": "src/app.js",
+    "from": "sha256(JSON.stringify([voice, text]))",
+    "to": "sha256(JSON.stringify([text]))"
+  },
+  {
+    "name": "cache never expires",
+    "file": "src/app.js",
+    "from": "if (this.now() - hit.at > CACHE_TTL_MS) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "cache unbounded",
+    "file": "src/app.js",
+    "from": "if (this.cache.size <= CACHE_MAX_ENTRIES && this.cacheChars <= CACHE_MAX_CHARS) break;",
+    "to": "break;"
+  },
+  {
+    "name": "control characters kept",
+    "file": "src/app.js",
+    "from": ".replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, ' ')",
+    "to": ""
+  },
+  {
+    "name": "lone surrogates kept",
+    "file": "src/app.js",
+    "from": ".replace(/[\\uFFFE\\uFFFF]|[\\uD800-\\uDFFF]/gu, ' ')",
+    "to": ""
+  },
+  {
+    "name": "timeout of the waiters removed",
+    "file": "src/app.js",
+    "from": "          reject(new Error(t('timeout', lang)));",
+    "to": ""
+  },
+  {
+    "name": "stop leaves the store timer",
+    "file": "src/app.js",
+    "from": "for (const timer of [this.configTimer, this.storeTimer]) this.timers.clearTimeout(timer);",
+    "to": "this.timers.clearTimeout(this.configTimer);"
+  },
+  {
+    "name": "day never rolls",
+    "file": "src/app.js",
+    "from": "if (day > this.usage.day) this.usage = { day, used: 0 };",
+    "to": ""
+  },
+  {
+    "name": "day rolls backwards",
+    "file": "src/app.js",
+    "from": "if (day > this.usage.day)",
+    "to": "if (day !== this.usage.day)"
+  },
+  {
+    "name": "identical requests not shared",
+    "file": "src/app.js",
+    "from": "    if (inFlight) return inFlight;\n",
+    "to": ""
+  },
+  {
+    "name": "gate not checked after the queue",
+    "file": "src/app.js",
+    "from": "      this.gate(cfg, reserved, lang, { allowRefused });\n",
+    "to": ""
+  },
+  {
+    "name": "no gate before the queue",
+    "file": "src/app.js",
+    "from": "    this.gate(this.config, reserved, lang, { allowRefused });\n",
+    "to": ""
+  },
+  {
+    "name": "fixed salt",
+    "file": "src/app.js",
+    "from": "randomBytes(16).toString('hex')",
+    "to": "'0123456789abcdef0123456789abcdef'"
+  },
+  {
+    "name": "another day counted",
+    "file": "src/app.js",
+    "from": "usage.day >= this.usage.day &&",
+    "to": ""
+  },
+  {
+    "name": "day far ahead kept",
+    "file": "src/app.js",
+    "from": "const day = usage.day === nextDay(this.usage.day) ? usage.day : this.usage.day;",
+    "to": "const day = usage.day;"
+  },
+  {
+    "name": "day format not checked",
+    "file": "src/app.js",
+    "from": "/^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$/.test(usage.day) &&",
+    "to": ""
+  },
+  {
+    "name": "/data not saved not said",
+    "file": "src/app.js",
+    "from": "this.degraded() &&",
+    "to": "false &&"
+  },
+  {
+    "name": "slow write not flagged",
+    "file": "src/app.js",
+    "from": "      if (!saved) this.setPersisted(false);\n",
+    "to": ""
+  },
+  {
+    "name": "stop during the write ignored",
+    "file": "src/app.js",
+    "from": "        this.refund(reserved, day); // never sent\n        throw new Error(t('stopped', lang));",
+    "to": "        void 0;"
+  },
+  {
+    "name": "count written after the answer",
+    "file": "src/app.js",
+    "from": "const saved = await within(this.save(), SAVE_BUDGET_MS, this.timers, false);",
+    "to": "const saved = true;"
+  },
+  {
+    "name": "limit not counted in memory before sending",
+    "file": "src/app.js",
+    "from": "      this.usage.used += reserved;\n",
+    "to": ""
+  },
+  {
+    "name": "directory not synced after the rename",
+    "file": "src/store.js",
+    "from": "        await dir.sync();\n",
+    "to": ""
+  },
+  {
+    "name": "403 taken as a refusal",
+    "file": "src/deepgram.js",
+    "from": "if (status === 403) return new SpeechError('denied'",
+    "to": "if (status === 403) return new SpeechError('refused'"
+  },
+  {
+    "name": "402 taken as a refusal",
+    "file": "src/deepgram.js",
+    "from": "    return new SpeechError('no_credit',",
+    "to": "    return new SpeechError('refused',"
+  },
+  {
+    "name": "401 not a refusal",
+    "file": "src/deepgram.js",
+    "from": "if (status === 401) return new SpeechError('refused'",
+    "to": "if (status === 401) return new SpeechError('invalid'"
+  },
+  {
+    "name": "429 without a pause",
+    "file": "src/deepgram.js",
+    "from": "    return new SpeechError('throttled',",
+    "to": "    return new SpeechError('invalid',"
+  },
+  {
+    "name": "redirect followed",
+    "file": "src/deepgram.js",
+    "from": "redirect: 'manual',",
+    "to": "redirect: 'follow',"
+  },
+  {
+    "name": "declared length not checked",
+    "file": "src/deepgram.js",
+    "from": "if (Number.isFinite(length) && length > MAX_AUDIO_BYTES) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "refused connection counted as sent",
+    "file": "src/deepgram.js",
+    "from": "sent: !NOT_SENT.has(code)",
+    "to": "sent: true"
+  },
+  {
+    "name": "cut connection taken as never sent",
+    "file": "src/deepgram.js",
+    "from": "sent: !NOT_SENT.has(code)",
+    "to": "sent: false"
+  },
+  {
+    "name": "foreign error code shown",
+    "file": "src/deepgram.js",
+    "from": "typeof code === 'string' && /^[A-Z_]{2,40}$/.test(code) ? code : 'network'",
+    "to": "String(code)"
+  },
+  {
+    "name": "error body read",
+    "file": "src/deepgram.js",
+    "from": "        res.body?.cancel().catch(() => {});\n        throw classifyStatus(res.status, res.headers, res.type);",
+    "to": "        await res.text().catch(() => {});\n        throw classifyStatus(res.status, res.headers, res.type);"
+  },
+  {
+    "name": "any content type accepted",
+    "file": "src/deepgram.js",
+    "from": "if (!AUDIO_TYPES.has(type)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "MP3 bytes not checked",
+    "file": "src/deepgram.js",
+    "from": "if (!looksLikeMp3(audio)) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "key not refused when malformed",
+    "file": "src/config.js",
+    "from": "if (!KEY.test(key)) return",
+    "to": "if (false) return"
+  },
+  {
+    "name": "voice of another language accepted",
+    "file": "src/config.js",
+    "from": "      VOICES[lang].map((v) => v.id),",
+    "to": "      LANGUAGES.flatMap((l) => VOICES[l].map((v) => v.id)),"
+  },
+  {
+    "name": "limit decimal accepted",
+    "file": "src/config.js",
+    "from": "if (typeof raw === 'string' && !/^\\d+$/.test(text(raw))) return undefined;",
+    "to": ""
+  },
+  {
+    "name": "non-string choice taken as the default",
+    "file": "src/config.js",
+    "from": "if (value !== undefined && value !== null && typeof value !== 'string') return { bad: true };",
+    "to": ""
+  },
+  {
+    "name": "voice not chosen per language",
+    "file": "src/config.js",
+    "from": "return config.voices[lang] ?? config.voices[config.defaultLanguage];",
+    "to": "return config.voices[config.defaultLanguage];"
+  },
+  {
+    "name": "no reserve budget while /data is not read or not saved",
+    "file": "src/app.js",
+    "from": "return this.degraded() ? Math.min(cfg.dailyLimit, FALLBACK_DAILY_CHARS) : cfg.dailyLimit;",
+    "to": "return cfg.dailyLimit;"
+  },
+  {
+    "name": "reserve budget ignores a /data never read",
+    "file": "src/app.js",
+    "from": "return !this.storeReady || this.persisted === false;",
+    "to": "return this.persisted === false;"
+  },
+  {
+    "name": "reserve budget ignores a failed write",
+    "file": "src/app.js",
+    "from": "return !this.storeReady || this.persisted === false;",
+    "to": "return !this.storeReady;"
+  },
+  {
+    "name": "reserve budget not capped by a lower limit",
+    "file": "src/app.js",
+    "from": "Math.min(cfg.dailyLimit, FALLBACK_DAILY_CHARS)",
+    "to": "FALLBACK_DAILY_CHARS"
+  },
+  {
+    "name": "reserve budget raised to 10,000 characters",
+    "file": "src/constants.js",
+    "from": "export const FALLBACK_DAILY_CHARS = 1000;",
+    "to": "export const FALLBACK_DAILY_CHARS = 10_000;"
+  },
+  {
+    "name": "status does not use the reserve budget",
+    "file": "src/app.js",
+    "from": "    const limit = this.limitFor(cfg);\n    if (this.usage.used >= limit) {",
+    "to": "    const limit = cfg.dailyLimit;\n    if (this.usage.used >= limit) {"
+  },
+  {
+    "name": "refund to the current day whatever the day counted",
+    "file": "src/app.js",
+    "from": "if (day === this.usage.day) this.usage.used",
+    "to": "if (true) this.usage.used"
+  },
+  {
+    "name": "opaque redirect classified as invalid",
+    "file": "src/deepgram.js",
+    "from": "if (type === 'opaqueredirect' || status === 0) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "422 taken as unbilled",
+    "file": "src/deepgram.js",
+    "from": "  return new SpeechError('invalid', { status, code, detail: code });",
+    "to": "  return new SpeechError('invalid', { status, code, detail: code, unbilled: true });"
+  },
+  {
+    "name": "429 taken as unbilled",
+    "file": "src/deepgram.js",
+    "from": "    return new SpeechError('throttled', { status, code, retryAfterMs: retryAfterOf(headers) });",
+    "to": "    return new SpeechError('throttled', { status, code, retryAfterMs: retryAfterOf(headers), unbilled: true });"
+  },
+  {
+    "name": "5xx taken as unbilled",
+    "file": "src/deepgram.js",
+    "from": "    return new SpeechError('unavailable', { status, code, retryAfterMs: retryAfterOf(headers) });",
+    "to": "    return new SpeechError('unavailable', { status, code, retryAfterMs: retryAfterOf(headers), unbilled: true });"
+  },
+  {
+    "name": "400 kept counted",
+    "file": "src/deepgram.js",
+    "from": "    return new SpeechError('invalid', { status, code, detail: code, unbilled: true });\n  }\n  if (status === 429)",
+    "to": "    return new SpeechError('invalid', { status, code, detail: code });\n  }\n  if (status === 429)"
+  },
+  {
+    "name": "dg-char-count ignored",
+    "file": "src/app.js",
+    "from": "    if (!Number.isInteger(counted) || counted < 0) return reserved;",
+    "to": "    return reserved;"
+  },
+  {
+    "name": "more characters counted than reserved dropped",
+    "file": "src/app.js",
+    "from": "      this.usage.used += counted - reserved;",
+    "to": "      void 0;"
+  },
+  {
+    "name": "fewer characters counted never given back",
+    "file": "src/app.js",
+    "from": "    if (counted < reserved) this.refund(reserved - counted, day);",
+    "to": "    if (false) this.refund(reserved - counted, day);"
+  },
+  {
+    "name": "dg-char-count read without bounds",
+    "file": "src/deepgram.js",
+    "from": "  if (typeof raw !== 'string' || !/^\\d{1,7}$/.test(raw.trim())) return undefined;",
+    "to": "  if (typeof raw !== 'string') return undefined;"
+  },
+  {
+    "name": "Bearer instead of Token",
+    "file": "src/deepgram.js",
+    "from": "            Authorization: `Token ${key}`,",
+    "to": "            Authorization: `Bearer ${key}`,"
+  },
+  {
+    "name": "encoding not sent",
+    "file": "src/deepgram.js",
+    "from": "  url.searchParams.set('encoding', 'mp3');\n",
+    "to": ""
+  }
+]

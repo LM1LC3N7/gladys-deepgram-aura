@@ -1,67 +1,110 @@
-# Template de démonstration
+# Deepgram Aura
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Donne à Gladys les voix **Deepgram Aura-2** pour ses annonces (l’action de scène « Jouer une notification ») et la
+réponse de l’assistant vocal, avec **la clé d’API de votre propre projet Deepgram**. Non officielle : sans lien avec
+Deepgram.
 
-## Ce que vous obtenez
+Cette intégration n’a encore jamais été testée avec un vrai compte Deepgram : elle a été écrite d’après la
+documentation de Deepgram (developers.deepgram.com, « Text to Speech REST », « Voices and languages », « Errors »,
+décembre 2026) et testée contre une imitation locale de cette API.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+## Ce qu’elle fait
+
+Gladys envoie un texte (2 000 caractères au plus) et la langue de l’utilisateur. L’intégration prend la voix Aura-2
+choisie pour cette langue (français, anglais ou allemand ; sinon la voix de la « Langue si inconnue »), demande à
+Deepgram un clip MP3 et le remet à Gladys, qui le joue sur vos enceintes. Chaque langue ne propose que les voix que
+Deepgram a faites pour elle (2 en français, 41 en anglais, 7 en allemand) : la voix française est toujours une
+voix française, et ainsi de suite.
+
+Ensuite, dans Gladys, ouvrez **Intégrations → Intelligence artificielle**, carte **Voix**, et choisissez
+**Deepgram Aura**.
+
+Limites de Gladys elle-même (pas de cette intégration) : le clip est servi aux enceintes de votre réseau local, et
+la réponse de l’assistant vocal reste en texte dans une page HTTPS (voir la documentation de Gladys).
+
+## Ce que cela coûte
+
+Deepgram facture la synthèse vocale **au caractère de texte**, sur le crédit de votre projet : 0,030 USD les 1 000
+caractères pour Aura-2 en paiement à l’usage ([deepgram.com/pricing](https://deepgram.com/pricing), décembre 2026).
+Un nouveau compte reçoit un crédit d’essai.
+
+Pour garder la facture en main :
+
+- **Longueur maximale d’un texte** (1 000 caractères par défaut, environ une minute de parole ; Deepgram en accepte
+  2 000 au plus) : un texte plus long est coupé avant l’envoi, sur une espace s’il y en a une dans la seconde
+  moitié.
+- **Limite quotidienne** (10 000 caractères par défaut, au plus environ 0,30 USD par jour) : avant chaque requête,
+  l’intégration réserve la taille du texte en octets UTF-8 (une lettre accentuée compte 2, jamais moins que le
+  compte de Deepgram), en mémoire et dans `/data` (écriture attendue 1 s au plus) ; quand Deepgram répond avec le
+  nombre de caractères qu’il a comptés (en-tête `dg-char-count`), le compte prend ce nombre. Une fois la limite
+  atteinte, plus rien n’est envoyé avant le lendemain (UTC) ou une limite plus haute. Une requête qui a pu être
+  facturée reste comptée : pas de réponse, connexion coupée, clip inutilisable, et toute réponse que Deepgram ne
+  décrit pas comme « non traitée » (429, 422, 5xx, tout autre code). Seuls les HTTP 400, 401, 402, 403, 413 et 415,
+  que Deepgram décrit comme des refus avant toute synthèse, et une connexion jamais ouverte rendent les caractères.
+  Une annonce n’est pas retenue par `/data` plus de 3 s (2 s au plus pour la première lecture, 1 s pour une
+  écriture). Tant que `/data` n’a pas pu être lu (illisible, en lecture seule, mal monté) ou ne peut pas être
+  écrit, le compte pourrait être perdu à un redémarrage : l’intégration n’a alors qu’un **budget de secours** pour
+  la journée, le plus petit de votre limite quotidienne et de 1 000 caractères (environ 0,03 USD), chaque requête
+  comptée en mémoire. Au-delà, rien n’est envoyé et le statut le dit ; il est levé dès que `/data` est relu ou
+  réécrit. Un `/data` vraiment vide (premier démarrage) garde la limite normale. Une coupure de courant ou un
+  plantage au mauvais moment peut perdre le compte d’une requête.
+- Le même texte dans la même voix est rejoué depuis la mémoire (7 jours, 50 clips, perdus au redémarrage), sans
+  être facturé deux fois ; demandé plusieurs fois au même moment (une scène qui annonce sur plusieurs enceintes),
+  il ne fait qu’une requête dont tous partagent la réponse.
+- Au plus 2 requêtes à la fois (Deepgram en permet 15 par projet) et 8 en attente ; au-delà au même moment, refus
+  (« Trop d’annonces à la fois »).
+- Aucun nouvel essai : une requête qui a pu partir n’est pas renvoyée par l’intégration (elle pourrait être
+  facturée deux fois).
+
+## Créer la clé d’API
+
+1. Créez un compte sur [console.deepgram.com](https://console.deepgram.com/) (un crédit d’essai l’accompagne).
+2. Dans votre projet, ouvrez **API Keys** et créez une clé (le rôle « Member » suffit).
+3. Collez-la dans le champ **Clé d’API**, puis choisissez une voix par langue (par défaut les voix mises en avant
+   par Deepgram : Agathe en français, Thalia en anglais, Julius en allemand).
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+| Champ                                     | Rôle                                                                                                      |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Clé d’API                                 | Gardée par Gladys dans sa base, jamais réaffichée, envoyée seulement à Deepgram (`Authorization: Token`). |
+| Voix française / anglaise / allemande     | Une voix Aura-2 de cette langue (toutes au même prix). Par défaut : Agathe, Thalia, Julius.               |
+| Langue si inconnue                        | La voix utilisée quand Gladys n’envoie pas de langue, ou une autre.                                       |
+| Limite quotidienne (caractères)           | 200 à 5 000 000 ; 10 000 par défaut.                                                                      |
+| Longueur maximale d’un texte (caractères) | 100 à 2 000 ; 1 000 par défaut.                                                                           |
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+Le bouton **Tester la voix** demande à Deepgram une courte phrase (environ 45 caractères facturés) avec les réglages
+enregistrés et dit combien de caractères Deepgram a comptés et le temps mis. Rien n’est joué. Il compte dans la
+limite quotidienne et attend la fin d’une pause comme une annonce.
 
-## Actions
+## En cas de problème
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Le statut de l’écran Configuration dit pourquoi :
 
-## Scènes
+- **Deepgram a refusé cette clé d’API** (HTTP 401 : clé erronée, supprimée ou expirée, ou clé sans le droit
+  d’utiliser la synthèse vocale) : plus rien n’est envoyé avec elle, même après un redémarrage (une fois `/data`
+  lu), tant que vous ne saisissez pas une autre clé ou que le bouton **Tester** ne réussit pas (il envoie quand
+  même). `/data` ne garde que deux empreintes de 8 bits d’une empreinte salée de la clé refusée, jamais la clé :
+  une nouvelle clé est essayée tout de suite ; après un redémarrage, une autre clé a 1 chance sur 65 536 de
+  paraître refusée, et le bouton Tester l’efface alors.
+- **Plus assez de crédit** (HTTP 402) : ajoutez du crédit dans la console Deepgram. Aucune requête pendant 60 s,
+  puis 2, 4… minutes jusqu’à 1 heure tant que cela dure ; le bouton Tester attend aussi. Ce n’est pas un refus de
+  la clé.
+- **Pas d’accès à cette voix** (HTTP 403) : pas un refus de la clé ; l’annonce suivante réessaie.
+- **Ralentir / Deepgram a échoué** (HTTP 429 ou 5xx) : aucune requête pendant 60 s, puis 2, 4… minutes jusqu’à
+  1 heure si cela dure (plus quand la réponse porte un `Retry-After`, 6 heures au plus) ; le bouton Tester attend
+  aussi. La pause est gardée dans `/data` d’un redémarrage à l’autre ; un succès y met fin. Les caractères de cette
+  requête restent comptés.
+- **Deepgram a refusé la requête** (HTTP 400, 413, 415 : rendus ; 422, 404 ou autre code : restent comptés) : seul
+  le code est affiché (le corps de la réponse pourrait citer votre texte).
+- **Injoignable, ou connexion coupée** : une coupure après le départ de la requête reste comptée.
+- **N’a pas répondu à temps** : Gladys attend 30 s ; l’intégration abandonne à 25 s.
+- **Pas un clip MP3** : la réponse est refusée (et reste comptée : elle a pu être facturée).
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+## Confidentialité
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
-
-## Tableau de bord
-
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
-
-## Dépannage
-
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+Le texte à dire est envoyé à Deepgram. L’intégration ne l’écrit jamais dans les journaux ni dans `/data` (seulement
+sa longueur en caractères) ; les clips restent en mémoire seulement. Une redirection depuis l’adresse de Deepgram
+n’est jamais suivie : la clé ne part nulle part ailleurs. L’intégration ne se retire pas du programme
+d’amélioration des modèles de Deepgram (`mip_opt_out`), car Deepgram indique que ce retrait change le prix : voir
+les conditions de Deepgram.
