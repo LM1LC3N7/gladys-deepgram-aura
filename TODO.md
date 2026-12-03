@@ -107,3 +107,7 @@ Token <key>`. Never `callback` (the clip would go elsewhere), never
 - **Tests**: a local HTTP server plays `/v1/speak` after the documentation
   (no real key; the made-up keys are built at run time, never in the shape of
   a Deepgram key).
+
+## Next patch
+
+- Review r2 minors (`_lots/lot27/reviews/deepgram-aura-r2.md`): `CLAUDE.md:79` still says the cap is per UTC day (it is a rolling 24 h); a repeated 400, 403 or 415 uses the cap on each announcement without a pause (accepted, bounded by the cap).
