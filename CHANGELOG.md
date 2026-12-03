@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
 ### Added
 
 - First version: Deepgram Aura-2 as the text-to-speech provider of Gladys
@@ -33,4 +35,5 @@ the notes of the version's GitHub Release.
   across a restart.
 - "Test the voice" button.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-deepgram-aura/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-deepgram-aura/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-deepgram-aura/releases/tag/v0.1.1
