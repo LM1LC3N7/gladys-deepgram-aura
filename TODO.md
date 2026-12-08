@@ -107,6 +107,7 @@ Token <key>`. Never `callback` (the clip would go elsewhere), never
 - **Tests**: a local HTTP server plays `/v1/speak` after the documentation
   (no real key; the made-up keys are built at run time, never in the shape of
   a Deepgram key).
+- 2026-12-08 — Logo: permitted; https://deepgram.com/terms has no logo or trademark clause (only general IP ownership of the Services); logo = inline SVG of the header of https://deepgram.com/ (aria-label 'Deepgram home'); holder read in the terms ('Deepgram, Inc.') and the footer (©2026 Deepgram).
 
 ## Next patch
 

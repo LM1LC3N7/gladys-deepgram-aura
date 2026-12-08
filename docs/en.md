@@ -105,3 +105,5 @@ The text to speak is sent to Deepgram. The integration never writes it to the lo
 in characters); the clips stay in memory only. A redirect from the Deepgram address is never followed, so the key
 goes nowhere else. The integration does not opt out of Deepgram's Model Improvement Program (`mip_opt_out`), since
 Deepgram says opting out changes the price: see Deepgram's own terms.
+
+Deepgram and its logo are trademarks of Deepgram, Inc.. This integration is unofficial and is not affiliated with, endorsed or sponsored by Deepgram, Inc..

@@ -115,3 +115,5 @@ sa longueur en caractères) ; les clips restent en mémoire seulement. Une redir
 n’est jamais suivie : la clé ne part nulle part ailleurs. L’intégration ne se retire pas du programme
 d’amélioration des modèles de Deepgram (`mip_opt_out`), car Deepgram indique que ce retrait change le prix : voir
 les conditions de Deepgram.
+
+Deepgram et son logo sont des marques de Deepgram, Inc.. Cette intégration est non officielle, sans lien avec Deepgram, Inc. ni approuvée par Deepgram, Inc..
