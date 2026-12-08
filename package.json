@@ -1,6 +1,6 @@
 {
   "name": "gladys-deepgram-aura",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Deepgram Aura-2 voices for Gladys Assistant: a text-to-speech provider with your own API key.",
   "type": "module",

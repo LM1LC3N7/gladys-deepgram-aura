@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-08
+
 ### Changed
 
 - Cover: the official logo of Deepgram (with its trademark notice)
@@ -39,5 +41,6 @@ the notes of the version's GitHub Release.
   across a restart.
 - "Test the voice" button.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-deepgram-aura/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/LM1LC3N7/gladys-deepgram-aura/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/LM1LC3N7/gladys-deepgram-aura/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LM1LC3N7/gladys-deepgram-aura/releases/tag/v0.1.1
